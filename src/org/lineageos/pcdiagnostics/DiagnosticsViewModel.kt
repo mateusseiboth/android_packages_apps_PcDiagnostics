@@ -20,11 +20,15 @@ import org.lineageos.pcdiagnostics.core.BatteryRateTest
 import org.lineageos.pcdiagnostics.core.BatterySuite
 import org.lineageos.pcdiagnostics.core.CacheTest
 import org.lineageos.pcdiagnostics.core.ConnectivitySuite
+import org.lineageos.pcdiagnostics.core.CpuIdleMonitor
 import org.lineageos.pcdiagnostics.core.CpuModel
 import org.lineageos.pcdiagnostics.core.CpuMonitor
 import org.lineageos.pcdiagnostics.core.CpuUsage
 import org.lineageos.pcdiagnostics.core.DiagnosticTest
 import org.lineageos.pcdiagnostics.core.FloatingPointAccuracyTest
+import org.lineageos.pcdiagnostics.core.GpuMonitor
+import org.lineageos.pcdiagnostics.core.GpuReading
+import org.lineageos.pcdiagnostics.core.IdleShare
 import org.lineageos.pcdiagnostics.core.MemoryCells
 import org.lineageos.pcdiagnostics.core.MemorySummary
 import org.lineageos.pcdiagnostics.core.MemoryTest
@@ -49,12 +53,17 @@ data class LiveReadings(
     val storage: StorageSpace = StorageSpace(0, 0),
     val battery: BatteryInfo? = null,
     val network: NetworkSnapshot? = null,
+    val gpus: List<GpuReading> = emptyList(),
+    /** Share of the CPUs' time in each idle state (C-state) since the last reading. */
+    val cpuIdle: List<IdleShare> = emptyList(),
 )
 
 class DiagnosticsViewModel(application: Application) : AndroidViewModel(application) {
     private val system = SystemSource(Environment.getDataDirectory())
     private val networkReader = NetworkReader(application)
     private val cpuMonitor = CpuMonitor()
+    private val gpuMonitor = GpuMonitor()
+    private val cpuIdleMonitor = CpuIdleMonitor()
 
     val readings: StateFlow<LiveReadings> = flow {
         val model = system.readCpuModel()
@@ -103,6 +112,8 @@ class DiagnosticsViewModel(application: Application) : AndroidViewModel(applicat
         storage = system.readStorage(),
         battery = system.readBattery(),
         network = networkReader.readSnapshot(),
+        gpus = gpuMonitor.onSample(system.readGpus()),
+        cpuIdle = cpuIdleMonitor.onSample(system.readCpuIdle()),
     )
 
     private fun buildBatteryTests(): List<DiagnosticTest> {

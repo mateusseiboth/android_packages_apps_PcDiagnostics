@@ -39,6 +39,9 @@ data class BatteryInfo(
     val currentMa: Int?,
     val designCapacityMah: Int?,
     val minutesLeft: Int?,
+    /** Watts flowing in or out right now. */
+    val powerWatts: Double? = null,
+    val celsius: Double? = null,
 ) {
     companion object {
         /** A power supply's uevent file; null when it is not a battery. */
@@ -60,7 +63,18 @@ data class BatteryInfo(
                 currentMa = rate?.let { units.toMilliamps(it, number("POWER_SUPPLY_VOLTAGE_NOW")) },
                 designCapacityMah = number(units.designKey)?.let { units.toMilliamps(it, number("POWER_SUPPLY_VOLTAGE_MIN_DESIGN")) },
                 minutesLeft = estimateMinutes(status, now, full, rate),
+                powerWatts = readWatts(number),
+                // POWER_SUPPLY_TEMP is in tenths of a degree; 0 is a battery without a sensor.
+                celsius = number("POWER_SUPPLY_TEMP")?.takeIf { it != 0L }?.let { it / 10.0 },
             )
+        }
+
+        /** POWER_NOW where the battery reports it, else current times voltage. */
+        private fun readWatts(number: (String) -> Long?): Double? {
+            number("POWER_SUPPLY_POWER_NOW")?.let { return Math.abs(it) / 1_000_000.0 }
+            val microamps = number("POWER_SUPPLY_CURRENT_NOW") ?: return null
+            val microvolts = number("POWER_SUPPLY_VOLTAGE_NOW") ?: return null
+            return Math.abs(microamps) / 1_000_000.0 * (microvolts / 1_000_000.0)
         }
 
         private fun ratioPercent(part: Long?, whole: Long?): Double? {

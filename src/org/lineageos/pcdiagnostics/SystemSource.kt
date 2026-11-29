@@ -1,11 +1,16 @@
 package org.lineageos.pcdiagnostics
 
 import android.os.StatFs
+import android.os.SystemClock
 import java.io.File
 import org.lineageos.pcdiagnostics.core.BatteryInfo
+import org.lineageos.pcdiagnostics.core.CpuIdleSample
 import org.lineageos.pcdiagnostics.core.CpuModel
 import org.lineageos.pcdiagnostics.core.CpuSpeed
 import org.lineageos.pcdiagnostics.core.CpuTimes
+import org.lineageos.pcdiagnostics.core.GpuDriver
+import org.lineageos.pcdiagnostics.core.GpuFiles
+import org.lineageos.pcdiagnostics.core.GpuSample
 import org.lineageos.pcdiagnostics.core.MemorySummary
 import org.lineageos.pcdiagnostics.core.SensorReading
 import org.lineageos.pcdiagnostics.core.StorageSpace
@@ -14,6 +19,7 @@ import org.lineageos.pcdiagnostics.core.Temperature
 /** Reads the machine from /proc and /sys; the parsing is in core. */
 class SystemSource(private val dataDir: File) {
     private val cpuDir = Regex("cpu\\d+")
+    private val gpuCard = Regex("card\\d+")
 
     fun readCpuTimes(): CpuTimes? = readText("/proc/stat")?.let(CpuTimes::parse)
 
@@ -35,6 +41,67 @@ class SystemSource(private val dataDir: File) {
     /** The first power supply that is a battery; PCs on mains power have none. */
     fun readBattery(): BatteryInfo? =
         listDir("/sys/class/power_supply").firstNotNullOfOrNull { supply -> readText("${supply.path}/uevent")?.let(BatteryInfo::parse) }
+
+    /** Every GPU with a driver the overview knows (i915, xe, amdgpu), read through that driver's files. */
+    fun readGpus(): List<GpuSample> = listDir("/sys/class/drm").filter { gpuCard.matches(it.name) }.mapNotNull { card ->
+        val device = "${card.path}/device"
+        val driver = GpuDriver.fromName(File("$device/driver").canonicalFile.name) ?: return@mapNotNull null
+        val base = GpuSample(
+            card = card.name,
+            driver = driver,
+            pciId = listOf("vendor", "device").joinToString(":") { readText("$device/$it")?.trim()?.removePrefix("0x").orEmpty() },
+            isSuspended = readText("$device/power/runtime_status")?.trim() == "suspended",
+            timeMs = SystemClock.elapsedRealtime(),
+        )
+        if (base.isSuspended) base else gpuReaders.getValue(driver)(device, card.path, base)
+    }
+
+    private val gpuReaders: Map<GpuDriver, (device: String, card: String, base: GpuSample) -> GpuSample> = mapOf(
+        GpuDriver.I915 to { _, card, base ->
+            base.copy(
+                freqMhz = readInt("$card/gt_act_freq_mhz") ?: readInt("$card/gt_cur_freq_mhz"),
+                maxFreqMhz = readInt("$card/gt_max_freq_mhz"),
+                idleResidencyMs = readLong("$card/gt/gt0/rc6_residency_ms") ?: readLong("$card/power/rc6_residency_ms"),
+            )
+        },
+        GpuDriver.XE to { device, _, base ->
+            val gt = "$device/tile0/gt0"
+            base.copy(
+                freqMhz = readInt("$gt/freq0/act_freq"),
+                maxFreqMhz = readInt("$gt/freq0/max_freq"),
+                idleResidencyMs = readLong("$gt/gtidle/idle_residency_ms"),
+            )
+        },
+        GpuDriver.AMDGPU to { device, _, base ->
+            val levels = readText("$device/pp_dpm_sclk").orEmpty()
+            val hwmon = listDir("$device/hwmon").firstOrNull()?.path
+            base.copy(
+                busyPercent = readInt("$device/gpu_busy_percent"),
+                freqMhz = GpuFiles.parseCurrentClock(levels),
+                maxFreqMhz = GpuFiles.parseMaxClock(levels),
+                milliCelsius = hwmon?.let { readInt("$it/temp1_input") },
+                microwatts = hwmon?.let { readLong("$it/power1_average") ?: readLong("$it/power1_input") },
+            )
+        },
+    )
+
+    /** Time in each idle state (C-state), summed over the CPUs by the state's name. */
+    fun readCpuIdle(): CpuIdleSample {
+        val cpus = listDir("/sys/devices/system/cpu").filter { cpuDir.matches(it.name) && File(it, "cpuidle").isDirectory }
+        val micros = mutableMapOf<String, Long>()
+        cpus.forEach { cpu ->
+            listDir("${cpu.path}/cpuidle").filter { it.name.startsWith("state") }.forEach { state ->
+                val name = readText("${state.path}/name")?.trim() ?: return@forEach
+                val time = readLong("${state.path}/time") ?: return@forEach
+                micros[name] = (micros[name] ?: 0) + time
+            }
+        }
+        return CpuIdleSample(micros, cpus.size, SystemClock.elapsedRealtime())
+    }
+
+    private fun readInt(path: String): Int? = readText(path)?.trim()?.toIntOrNull()
+
+    private fun readLong(path: String): Long? = readText(path)?.trim()?.toLongOrNull()
 
     private fun readSensor(dir: File, nameFile: String, tempFile: String): SensorReading? {
         val name = readText("${dir.path}/$nameFile")?.trim() ?: return null
