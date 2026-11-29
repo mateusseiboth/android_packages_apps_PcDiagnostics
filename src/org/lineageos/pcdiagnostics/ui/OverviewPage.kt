@@ -4,6 +4,7 @@ import android.os.Build
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -25,6 +26,9 @@ import org.lineageos.pcdiagnostics.SuiteController
 import org.lineageos.pcdiagnostics.SuiteKind
 import org.lineageos.pcdiagnostics.core.BatteryInfo
 import org.lineageos.pcdiagnostics.core.BatterySuite
+import org.lineageos.pcdiagnostics.core.GpuReading
+import org.lineageos.pcdiagnostics.core.GpuVendor
+import org.lineageos.pcdiagnostics.core.IdleShare
 
 private const val HISTORY_CAPACITY = 60
 
@@ -40,6 +44,8 @@ fun OverviewPage(viewModel: DiagnosticsViewModel) {
         )
         readings.battery?.let { BatteryCard(it, viewModel.suites.getValue(SuiteKind.BATTERY)) }
         CpuCard(readings, viewModel.suites.getValue(SuiteKind.CPU))
+        readings.cpuIdle.takeIf { it.isNotEmpty() }?.let { IdleCard(it) }
+        readings.gpus.forEach { GpuCard(it) }
         AmountCard(
             title = stringResource(R.string.memory_title),
             usedBytes = readings.memory.usedBytes,
@@ -74,17 +80,81 @@ private fun BatteryCard(battery: BatteryInfo, suite: SuiteController) {
     InformationGroup(
         title = stringResource(R.string.battery_title),
         subtitle = battery.designCapacityMah?.let { stringResource(R.string.battery_capacity, it) },
-        rows = listOf(
-            { BatteryLevel(battery) },
-            {
+        rows = buildList<@Composable ColumnScope.() -> Unit> {
+            add { BatteryLevel(battery) }
+            add {
                 Row(Modifier.fillMaxWidth()) {
                     InformationCell(stringResource(R.string.battery_health), battery.healthPercent?.let { stringResource(R.string.percent_value, it) } ?: unavailable(), Modifier.weight(1f))
                     InformationCell(stringResource(R.string.battery_cycles), battery.cycleCount?.toString() ?: unavailable(), Modifier.weight(1f))
                     InformationCell(stringResource(R.string.battery_current), battery.currentMa?.let { stringResource(R.string.battery_current_value, it) } ?: unavailable(), Modifier.weight(1f))
                 }
-            },
-            { SuiteRowFor(suite, runLabel) },
-        ),
+            }
+            val cells = listOfNotNull(
+                battery.powerWatts?.let { stringResource(R.string.battery_power) to stringResource(R.string.power_value, it) },
+                battery.celsius?.let { stringResource(R.string.battery_temperature) to stringResource(R.string.cpu_temperature_value, it) },
+            )
+            if (cells.isNotEmpty()) add { CellRow(cells) }
+            add { SuiteRowFor(suite, runLabel) }
+        },
+    )
+}
+
+/** Labelled values side by side. Callers leave out what they could not read. */
+@Composable
+private fun CellRow(cells: List<Pair<String, String>>) {
+    Row(Modifier.fillMaxWidth()) {
+        cells.forEach { (label, value) -> InformationCell(label, value, Modifier.weight(1f)) }
+    }
+}
+
+private val GPU_VENDOR_NAMES = mapOf(GpuVendor.INTEL to "Intel", GpuVendor.AMD to "AMD")
+private const val GPU_CELLS_PER_ROW = 3
+
+/** One GPU: its busy share, clock, idle share, temperature and power. A suspended one shows only that. */
+@Composable
+private fun GpuCard(gpu: GpuReading) {
+    val clock = gpu.freqMhz?.let { current ->
+        gpu.maxFreqMhz?.let { stringResource(R.string.gpu_clock_value, current, it) } ?: stringResource(R.string.gpu_clock_current_value, current)
+    }
+    val cells = listOfNotNull(
+        gpu.busyPercent?.let { stringResource(R.string.gpu_busy) to stringResource(R.string.percent_value, it) },
+        clock?.let { stringResource(R.string.gpu_clock) to it },
+        gpu.idlePercent?.let { stringResource(R.string.gpu_idle) to stringResource(R.string.percent_value, it) },
+        gpu.celsius?.let { stringResource(R.string.cpu_temperature) to stringResource(R.string.cpu_temperature_value, it) },
+        gpu.watts?.let { stringResource(R.string.battery_power) to stringResource(R.string.power_value, it) },
+    )
+    val details: List<@Composable ColumnScope.() -> Unit> = when {
+        gpu.isSuspended -> listOf { InformationCell(stringResource(R.string.gpu_state), stringResource(R.string.gpu_suspended)) }
+        else -> cells.chunked(GPU_CELLS_PER_ROW).map { row ->
+            val line: @Composable ColumnScope.() -> Unit = { CellRow(row) }
+            line
+        }
+    }
+    InformationGroup(
+        title = stringResource(R.string.gpu_title, GPU_VENDOR_NAMES.getValue(gpu.vendor)),
+        subtitle = stringResource(R.string.gpu_subtitle, gpu.driver.name.lowercase(), gpu.pciId),
+        rows = details.ifEmpty { listOf { InformationCell(stringResource(R.string.gpu_state), unavailable()) } },
+    )
+}
+
+/** The share of the CPUs' time in each idle state (C-state). */
+@Composable
+private fun IdleCard(shares: List<IdleShare>) {
+    InformationGroup(
+        title = stringResource(R.string.cstates_title),
+        rows = listOf {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                shares.forEach { share ->
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(share.state, style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(R.string.percent_value, share.percent), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        UsageBar(share.percent / 100f)
+                    }
+                }
+            }
+        },
     )
 }
 

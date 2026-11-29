@@ -11,8 +11,13 @@ A navigation drawer (kept open on wide windows, behind a menu button on narrow o
 
 - **Overview**: the device model and Android version, then one card each for
   - **Battery** (only when the PC has one): level, status (charging, on battery, fully charged), time to
-    empty or to full, design capacity, health (full charge against design), cycle count and current.
+    empty or to full, design capacity, health (full charge against design), cycle count, current, power in watts and
+    temperature (the last two only when the battery reports them).
     Test: charge test when plugged in, discharge test on battery (level read, 30 s wait, level read again).
+  - **Graphics** (one card per Intel or AMD GPU): vendor, driver and PCI id, busy share, clock (current of
+    maximum), idle share (RC6 or gtidle), temperature and power; "Suspended" when the GPU is powered down.
+    Values the driver does not report are left out.
+  - **CPU idle states**: share of the CPUs' time in each C-state since the last reading.
   - **CPU usage**: model and threads, a 60-second user/system chart, current usage, temperature and speed.
     Tests: stress (every core runs the same computation for 20 s; every result must match), cache
     (cache-sized buffers written and read back in line order), floating point (identities and a bit-exact
