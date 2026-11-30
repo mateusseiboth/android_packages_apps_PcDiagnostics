@@ -95,9 +95,6 @@ class RuntimePermissionsTest(unittest.TestCase):
 PRIVILEGED_PERMISSIONS = {
     "android.permission.READ_LOGS",
     "android.permission.DUMP",
-    # The Google certification page reads the system user's device ID.
-    "android.permission.INTERACT_ACROSS_USERS",
-    "android.permission.INTERACT_ACROSS_USERS_FULL",
 }
 
 
