@@ -130,10 +130,13 @@ private fun GpuCard(gpu: GpuReading) {
             line
         }
     }
+    val unavailableRow: @Composable ColumnScope.() -> Unit = {
+        InformationCell(stringResource(R.string.gpu_state), unavailable())
+    }
     InformationGroup(
         title = stringResource(R.string.gpu_title, GPU_VENDOR_NAMES.getValue(gpu.vendor)),
         subtitle = stringResource(R.string.gpu_subtitle, gpu.driver.name.lowercase(), gpu.pciId),
-        rows = details.ifEmpty { listOf { InformationCell(stringResource(R.string.gpu_state), unavailable()) } },
+        rows = details.ifEmpty { listOf(unavailableRow) },
     )
 }
 
