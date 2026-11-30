@@ -46,6 +46,7 @@ class SysfsTable(private val attributes: List<String>, private val driverLink: S
 /**
  * Where the logs come from: the sysfs and proc roots (`/sys` and `/proc` on the device), the commands, and what
  * the app reads from Android (radios as WifiManager and BluetoothAdapter report them, build fields).
+ * [bootLogs] is where the system keeps the logs of the last starts (a folder per start, boot-1 is this one).
  */
 class LogSources(
     val sysfs: File,
@@ -53,6 +54,7 @@ class LogSources(
     val runner: CommandRunner,
     val readRadios: () -> List<Pair<String, String>>,
     val readBuild: () -> List<Pair<String, String>>,
+    val bootLogs: File,
 )
 
 /** The files of the logs zip, in order. */
@@ -72,7 +74,16 @@ object LogCollectors {
         buildCommandPart("dumpsys-wifi.txt", sources.runner, listOf("dumpsys", "wifi")),
         buildCommandPart("dumpsys-bluetooth.txt", sources.runner, listOf("dumpsys", "bluetooth_manager")),
         buildTextPart("build.txt") { formatFields(sources.readBuild() + ("/proc/version" to readProcVersion(sources))) },
-    )
+    ) + buildBootParts(sources.bootLogs)
+
+    /** The files of every start, as `boots/boot-2/kernel.txt`; when there are none, why. */
+    private fun buildBootParts(folder: File): List<LogPart> =
+        findFiles(folder).map { buildFilePart("boots/${it.relativeTo(folder).path}", it) }
+            .ifEmpty { listOf(buildTextPart("boots.txt") { "No logs of earlier starts in ${folder.path}\n" }) }
+
+    private fun findFiles(folder: File): List<File> = folder.walkTopDown().filter(File::isFile).sortedBy { it.path }.toList()
+
+    private fun buildFilePart(fileName: String, file: File) = LogPart(fileName) { out -> file.inputStream().use { it.copyTo(out) } }
 
     private fun readProcVersion(sources: LogSources) = readOrExplain { File(sources.proc, "version").readText() }.trim()
 

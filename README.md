@@ -112,6 +112,7 @@ The zip holds:
 | `network.txt` | `/sys/class/net/*` (operstate, address, driver), `/sys/class/rfkill/*` (type, name, state, soft, hard), and Wi-Fi and Bluetooth enabled and state from `WifiManager` and `BluetoothAdapter` |
 | `dumpsys-wifi.txt`, `dumpsys-bluetooth.txt` | `dumpsys wifi`, `dumpsys bluetooth_manager` |
 | `build.txt` | fingerprint, display id, type, Android version, SDK, security patch, model, kernel version and `/proc/version` |
+| `boots/boot-1/` to `boots/boot-3/` | the logs the system keeps of the last three starts (`/metadata/pc-logs`, boot-1 is the current one): `kernel.txt` (the kernel's, from the start), `logcat.txt*`, and `pstore/` after a kernel panic; `boots.txt` instead when there are none to read |
 
 Every file is best effort: a collector that fails keeps what it wrote and its error (with the stack trace)
 in its own file, and the other files are still written. Only a destination that fails (a USB drive pulled

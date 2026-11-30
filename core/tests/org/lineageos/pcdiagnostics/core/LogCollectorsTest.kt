@@ -42,7 +42,8 @@ private fun buildSources(
     runner: CommandRunner = RecordingRunner(),
     readRadios: () -> List<Pair<String, String>> = { emptyList() },
     readBuild: () -> List<Pair<String, String>> = { emptyList() },
-) = LogSources(sysfs.root, proc.root, runner, readRadios, readBuild)
+    bootLogs: FakeTree = FakeTree(),
+) = LogSources(sysfs.root, proc.root, runner, readRadios, readBuild, bootLogs.root)
 
 private fun writeZip(sources: LogSources): Map<String, String> {
     val zip = ByteArrayOutputStream()
@@ -151,7 +152,7 @@ class LogCollectorsTest {
         assertEquals(
             listOf(
                 "logcat.txt", "kernel.txt", "getprop.txt", "modules.txt", "pci.txt", "usb.txt", "network.txt",
-                "dumpsys-wifi.txt", "dumpsys-bluetooth.txt", "build.txt",
+                "dumpsys-wifi.txt", "dumpsys-bluetooth.txt", "build.txt", "boots.txt",
             ),
             names,
         )

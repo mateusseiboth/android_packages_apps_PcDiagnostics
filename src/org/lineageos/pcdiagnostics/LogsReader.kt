@@ -14,7 +14,7 @@ class LogsReader(context: Context) {
     private val wifiManager = context.getSystemService(WifiManager::class.java)
     private val bluetoothManager = context.getSystemService(BluetoothManager::class.java)
 
-    fun buildSources() = LogSources(File("/sys"), File("/proc"), ProcessCommandRunner, ::readRadios, ::readBuild)
+    fun buildSources() = LogSources(File("/sys"), File("/proc"), ProcessCommandRunner, ::readRadios, ::readBuild, File(BOOT_LOGS))
 
     /** Each line on its own: a radio that cannot be read says why and the others stay. */
     private fun readRadios(): List<Pair<String, String>> = listOf(
@@ -44,6 +44,8 @@ class LogsReader(context: Context) {
     private fun describe(read: () -> String): String = runCatching(read).getOrElse { "error: $it" }
 
     private companion object {
+        const val BOOT_LOGS = "/metadata/pc-logs"
+
         val WIFI_STATES = mapOf(
             WifiManager.WIFI_STATE_DISABLED to "disabled",
             WifiManager.WIFI_STATE_DISABLING to "disabling",
