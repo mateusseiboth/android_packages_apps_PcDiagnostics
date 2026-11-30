@@ -253,4 +253,20 @@
     <string name="logs_saving">Salvando logs: %1$d de %2$d</string>
     <string name="logs_saved">Logs salvos.</string>
     <string name="logs_failed">Não foi possível salvar os logs.</string>
+    <string name="page_google_cert">Certificação do Google</string>
+    <string name="page_google_cert_subtitle">Registre este PC</string>
+    <string name="google_cert_description">Se a Play Store disser que este dispositivo não é certificado, registre o ID do dispositivo (GSF) no Google.</string>
+    <string name="google_cert_own_id">Seu ID do dispositivo (GSF)</string>
+    <string name="google_cert_system_id">ID do dispositivo (GSF) do sistema</string>
+    <string name="google_cert_unreadable">Não foi possível ler este ID.</string>
+    <string name="google_cert_copy">Copiar</string>
+    <string name="google_cert_copied">Copiado</string>
+    <string name="google_cert_open">Abrir a página do Google</string>
+    <string name="google_cert_tutorial_title">Como registrar</string>
+    <string name="google_cert_step_1">Copie o ID.</string>
+    <string name="google_cert_step_2">Abra a página do Google e entre com a sua conta Google.</string>
+    <string name="google_cert_step_3">Cole o ID, conclua a verificação e toque em Registrar.</string>
+    <string name="google_cert_step_4">Aguarde alguns minutos e reinicie o PC.</string>
+    <string name="google_cert_step_5">Se a Play Store ainda recusar, repita com o ID do sistema.</string>
+    <string name="google_cert_changes">O ID muda quando os dados são apagados ou o sistema é reinstalado. Nesse caso, registre de novo.</string>
 </resources>

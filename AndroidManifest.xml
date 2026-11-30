@@ -22,6 +22,14 @@
     <uses-permission android:name="android.permission.READ_LOGS" />
     <uses-permission android:name="android.permission.DUMP" />
 
+    <!-- Google certification page (Google apps edition only): the device ID (GSF) comes from Google's GServices
+         provider, and the system user's one needs a context of another user. READ_GSERVICES is declared by
+         Google's Services Framework (the page is hidden when it is absent). The cross-user permissions are
+         signature|privileged, listed in etc/privapp-permissions-pcdiagnostics.xml. -->
+    <uses-permission android:name="com.google.android.providers.gsf.permission.READ_GSERVICES" />
+    <uses-permission android:name="android.permission.INTERACT_ACROSS_USERS" />
+    <uses-permission android:name="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
     <!-- Settings (system uid) reads the About rows' summaries from HardwareSummaryProvider. -->
     <permission
         android:name="org.lineageos.pcdiagnostics.permission.READ_HARDWARE_SUMMARY"
@@ -30,6 +38,10 @@
     <!-- The drawer opens PcTaskManager when it is installed. -->
     <queries>
         <package android:name="org.lineageos.pctaskmanager" />
+        <!-- Google certification page: tells Google's apps from microG's. -->
+        <package android:name="com.google.android.gms" />
+        <package android:name="com.google.android.gsf" />
+        <package android:name="com.android.vending" />
     </queries>
 
     <application

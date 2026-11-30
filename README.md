@@ -52,6 +52,13 @@ A navigation drawer (kept open on wide windows, behind a menu button on narrow o
   Test: frames arrive and the picture is not dark (a covered lens), judged from the preview's frames
   after a second for the exposure to settle.
 - **Logs**: saves the system logs to a zip file for a bug report (see "Saving logs for a bug report").
+- **Google certification** (Google apps edition only): shows the device ID (GSF) of the person using the PC and,
+  when it is another user, the system's, each with a Copy button, a button that opens
+  `https://www.google.com/android/uncertified` in the browser, and the steps to register the ID so the Play
+  Store accepts the PC. The IDs are read from Google's GServices provider (`android_id`, shown in hexadecimal),
+  kept only in memory, never logged, never added to the logs zip and never put in a URL. The page is hidden
+  when `com.google.android.gms` is microG (it declares `org.microg.*` permissions or metadata) or when the Play
+  Store or the Services Framework is missing.
 - **Task Manager**: opens PcTaskManager when it is installed.
 
 Every test reports Passed, Warning or Failed with a sentence; "See report" lists them. "Stop test" cancels
@@ -123,6 +130,10 @@ privileged app gets them only when `etc/privapp-permissions-pcdiagnostics.xml` l
 platform certificate, so that file lists both. With `READ_LOGS`, Android still asks the person before an
 app reads all device logs (`LogcatManagerService`, the answer kept for a minute); refused, logd gives the app
 only its own lines.
+`READ_GSERVICES` (declared by Google's Services Framework) reads the device ID (GSF) for the Google
+certification page. `INTERACT_ACROSS_USERS` and `INTERACT_ACROSS_USERS_FULL` (signature|privileged, so also on
+the allowlist) let it read the system user's ID next to the person's; when that read is refused, the row says
+the ID could not be read.
 `largeHeap` gives the memory test room. The app defines
 `org.lineageos.pcdiagnostics.permission.READ_HARDWARE_SUMMARY` (signature) as the read permission of
 `HardwareSummaryProvider`; Settings runs as the system uid and passes it.
@@ -151,13 +162,13 @@ only its own lines.
   `HardwareSummaryProvider` (Settings > About summaries), `InputBench`/`InputReader`,
   `AudioBench`/`AudioReader` (`AndroidTonePlayer`, `AndroidSoundRecorder`), `CameraBench`/`CameraReader`
   (`CameraFrames`), and the Compose UI in `ui/` (`InputPage` and `InputTesters`, `AudioPage`,
-  `CameraPage`, `Permissions`), and `LogsBench`/`LogsReader` with `ui/LogsPage` (the logs zip).
+  `CameraPage`, `Permissions`), and `LogsBench`/`LogsReader` with `ui/LogsPage` (the logs zip), and `GoogleCertificationBench`/`GoogleCertificationReader` with `ui/GoogleCertificationPage`.
 
 ## Tests
 
 ```sh
 core/run_tests.sh                        # JUnit tests of core/, with external/kotlinc and JUnit from prebuilts
-python3 -m unittest discover -s tests    # UI strings (both languages, same placeholders, no em dash), Settings rows, runtime permissions in the manifest, READ_LOGS and DUMP allowlisted
+python3 -m unittest discover -s tests    # UI strings (three languages, same placeholders, no em dash), Settings rows, runtime permissions in the manifest, privileged permissions allowlisted
 tools/typecheck.sh                       # compiles core + Compose UI against the prebuilts, CameraX and the Bluetooth module included (needs a previous build's out/)
 ```
 

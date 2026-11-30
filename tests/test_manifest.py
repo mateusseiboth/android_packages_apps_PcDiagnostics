@@ -92,7 +92,13 @@ class RuntimePermissionsTest(unittest.TestCase):
 
 # The logs page runs logcat and dumpsys. Both permissions are signature|privileged: a privileged app gets
 # them only when its allowlist names them, even with the platform certificate.
-PRIVILEGED_PERMISSIONS = {"android.permission.READ_LOGS", "android.permission.DUMP"}
+PRIVILEGED_PERMISSIONS = {
+    "android.permission.READ_LOGS",
+    "android.permission.DUMP",
+    # The Google certification page reads the system user's device ID.
+    "android.permission.INTERACT_ACROSS_USERS",
+    "android.permission.INTERACT_ACROSS_USERS_FULL",
+}
 
 
 class PrivilegedPermissionsTest(unittest.TestCase):

@@ -40,7 +40,7 @@ import org.lineageos.pcdiagnostics.core.StressTest
 
 enum class SuiteKind { CPU, MEMORY, STORAGE, BATTERY, CONNECTIVITY, INPUT, SPEAKERS, MICROPHONE, CAMERA }
 
-enum class Page { OVERVIEW, CONNECTIVITY, INPUT, AUDIO, CAMERA, LOGS }
+enum class Page { OVERVIEW, CONNECTIVITY, INPUT, AUDIO, CAMERA, LOGS, GOOGLE_CERTIFICATION }
 
 /** What the cards show, read once a second while the screen is visible. */
 data class LiveReadings(
@@ -77,6 +77,7 @@ class DiagnosticsViewModel(application: Application) : AndroidViewModel(applicat
     val audio = AudioBench(application, viewModelScope)
     val camera = CameraBench(application, viewModelScope)
     val logs = LogsBench(application, viewModelScope)
+    val googleCertification = GoogleCertificationBench(application, viewModelScope)
 
     private val _page = MutableStateFlow(Page.OVERVIEW)
     val page: StateFlow<Page> = _page.asStateFlow()

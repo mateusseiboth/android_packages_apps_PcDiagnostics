@@ -5,7 +5,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 RES = Path(__file__).resolve().parents[1] / "res"
-LANGUAGES = ("values", "values-pt")
+LANGUAGES = ("values", "values-pt", "values-es")
 
 
 def read_strings(folder):
@@ -14,14 +14,17 @@ def read_strings(folder):
 
 class StringsTest(unittest.TestCase):
     def test_both_languages_have_the_same_strings(self):
-        english, portuguese = (read_strings(f) for f in LANGUAGES)
+        english, portuguese, spanish = (read_strings(f) for f in LANGUAGES)
         self.assertEqual(set(english), set(portuguese))
+        # Spanish so far covers only the Google certification page; the rest falls back to English.
+        self.assertLessEqual(set(spanish), set(english))
 
     def test_placeholders_match(self):
-        english, portuguese = (read_strings(f) for f in LANGUAGES)
-        for name, text in english.items():
-            self.assertEqual(sorted(re.findall(r"%\d\$(?:\.\d+)?[sdf]", text)), sorted(re.findall(r"%\d\$(?:\.\d+)?[sdf]", portuguese[name])),
-                             name)
+        english, *others = (read_strings(f) for f in LANGUAGES)
+        for other in others:
+            for name, text in other.items():
+                self.assertEqual(sorted(re.findall(r"%\d\$(?:\.\d+)?[sdf]", english[name])), sorted(re.findall(r"%\d\$(?:\.\d+)?[sdf]", text)),
+                                 name)
 
     def test_no_em_dash(self):
         for folder in LANGUAGES:

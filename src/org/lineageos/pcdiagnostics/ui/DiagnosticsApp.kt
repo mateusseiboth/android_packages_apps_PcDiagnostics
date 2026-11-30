@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Speaker
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
@@ -60,6 +61,7 @@ private val DESTINATIONS = linkedMapOf(
     Page.AUDIO to Destination(R.string.page_audio, R.string.page_audio_subtitle, Icons.Outlined.Speaker),
     Page.CAMERA to Destination(R.string.page_camera, R.string.page_camera_subtitle, Icons.Outlined.PhotoCamera),
     Page.LOGS to Destination(R.string.page_logs, R.string.page_logs_subtitle, Icons.Outlined.BugReport),
+    Page.GOOGLE_CERTIFICATION to Destination(R.string.page_google_cert, R.string.page_google_cert_subtitle, Icons.Outlined.VerifiedUser),
 )
 
 private val TASK_MANAGER = Destination(R.string.page_task_manager, R.string.page_task_manager_subtitle, Icons.Outlined.Memory)
@@ -71,6 +73,7 @@ private val PAGES: Map<Page, @Composable (DiagnosticsViewModel, (Intent) -> Unit
     Page.AUDIO to { viewModel, onOpen -> AudioPage(viewModel, onOpen) },
     Page.CAMERA to { viewModel, onOpen -> CameraPage(viewModel, onOpen) },
     Page.LOGS to { viewModel, _ -> LogsPage(viewModel) },
+    Page.GOOGLE_CERTIFICATION to { viewModel, onOpen -> GoogleCertificationPage(viewModel, onOpen) },
 )
 
 private val WIDE_WINDOW = 840.dp
@@ -129,7 +132,7 @@ private fun ModalLayout(drawer: DrawerContent, content: @Composable () -> Unit) 
 private fun Drawer(page: Page, viewModel: DiagnosticsViewModel, onOpen: (Intent) -> Unit, onPicked: () -> Unit) {
     Column(Modifier.padding(DRAWER_PADDING), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(R.string.app_name), Modifier.padding(start = 16.dp, bottom = 16.dp), style = MaterialTheme.typography.titleLarge)
-        DESTINATIONS.forEach { (target, destination) ->
+        DESTINATIONS.filterKeys { it != Page.GOOGLE_CERTIFICATION || viewModel.googleCertification.isAvailable }.forEach { (target, destination) ->
             DrawerItem(destination, selected = target == page) {
                 viewModel.onPageSelected(target)
                 onPicked()
