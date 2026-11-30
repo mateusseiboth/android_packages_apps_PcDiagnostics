@@ -5,6 +5,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Process
 import android.os.UserHandle
+import android.util.Log
+import java.math.BigInteger
 
 /** One user's device ID (GSF), already in the form Google's registration page takes. */
 data class GsfId(val value: String?)
@@ -39,17 +41,43 @@ class GoogleCertificationReader(private val context: Context) {
     }
 
     private fun readId(user: UserHandle): GsfId =
-        GsfId(runCatching { queryAndroidId(user) }.getOrNull()?.let(::formatForGoogle))
+        GsfId(
+            runCatching { queryAndroidId(user) }
+                .onFailure { Log.w(TAG, "user ${user.identifier}: ${it.javaClass.name}: ${it.message}") }
+                .getOrNull()
+                ?.let(::formatForGoogle)
+        )
 
     /**
-     * The value is in column 1 of the row for the `android_id` key. A context of another user is needed to
-     * reach that user's provider, which takes INTERACT_ACROSS_USERS(_FULL) (held through the platform
-     * certificate and the privapp allowlist).
+     * The provider (Play services' GservicesProvider under the Services Framework's authority) takes the key
+     * in selectionArgs and ignores projection, selection and order; the row has two unnamed columns, the
+     * key and the value, so the value is read by index. Another user's provider needs a context of that
+     * user, which takes INTERACT_ACROSS_USERS(_FULL) (platform certificate and privapp allowlist). The log
+     * says what went wrong, never the ID.
      */
     private fun queryAndroidId(user: UserHandle): String? {
         val resolver = context.createContextAsUser(user, 0).contentResolver
-        return resolver.query(GSERVICES, null, null, arrayOf(ANDROID_ID), null)?.use { cursor ->
-            cursor.takeIf { it.moveToFirst() && it.columnCount > 1 }?.getString(1)
+        val client = resolver.acquireUnstableContentProviderClient(GSERVICES)
+        if (client == null) {
+            Log.w(TAG, "user ${user.identifier}: no GServices provider")
+            return null
+        }
+        return client.use {
+            val cursor = it.query(GSERVICES, null, null, arrayOf(ANDROID_ID), null)
+            if (cursor == null) {
+                Log.w(TAG, "user ${user.identifier}: the provider answered null")
+                return null
+            }
+            cursor.use { rows ->
+                when {
+                    !rows.moveToFirst() -> null.also { Log.w(TAG, "user ${user.identifier}: no row") }
+                    rows.columnCount < 2 ->
+                        null.also { Log.w(TAG, "user ${user.identifier}: ${rows.columnCount} column(s)") }
+                    else -> rows.getString(1).also {
+                        if (it.isNullOrBlank()) Log.w(TAG, "user ${user.identifier}: empty value")
+                    }
+                }
+            }
         }
     }
 
@@ -63,6 +91,7 @@ class GoogleCertificationReader(private val context: Context) {
         runCatching { packages.getPackageInfo(name, PackageManager.GET_PERMISSIONS or PackageManager.GET_META_DATA) }.getOrNull()
 
     private companion object {
+        const val TAG = "PcDiagnostics"
         const val GMS = "com.google.android.gms"
         const val VENDING = "com.android.vending"
         const val GSF = "com.google.android.gsf"
@@ -75,7 +104,11 @@ class GoogleCertificationReader(private val context: Context) {
          * asks for the Google Services Framework Android ID in hexadecimal, the way device ID apps show it,
          * 16 digits without a prefix: the unsigned hex of the same 64 bits.
          */
-        fun formatForGoogle(decimal: String): String? =
-            decimal.toLongOrNull()?.let { java.lang.Long.toHexString(it).padStart(16, '0') }
+        fun formatForGoogle(decimal: String): String? {
+            // 64 bits as decimal text, signed or past Long.MAX_VALUE: BigInteger takes both.
+            val number = decimal.trim().toBigIntegerOrNull() ?: return null.also { Log.w(TAG, "value is not a number") }
+            val unsigned = if (number.signum() < 0) number + BigInteger.ONE.shiftLeft(64) else number
+            return unsigned.toString(16).padStart(16, '0')
+        }
     }
 }
