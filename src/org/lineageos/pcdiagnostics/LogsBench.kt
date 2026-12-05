@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import org.lineageos.pcdiagnostics.core.LogBundle
 import org.lineageos.pcdiagnostics.core.LogCollectors
 import org.lineageos.pcdiagnostics.core.LogProgress
+import org.lineageos.pcdiagnostics.core.Redactor
 
 enum class LogSaveStatus { IDLE, SAVING, SAVED, FAILED }
 
@@ -25,6 +26,13 @@ class LogsBench(private val application: Application, private val scope: Corouti
 
     private val _state = MutableStateFlow(LogSaveState())
     val state: StateFlow<LogSaveState> = _state.asStateFlow()
+
+    private val _hidePersonal = MutableStateFlow(true)
+    val hidePersonal: StateFlow<Boolean> = _hidePersonal.asStateFlow()
+
+    fun setHidePersonal(hide: Boolean) {
+        _hidePersonal.value = hide
+    }
 
     fun buildFileName() = LogBundle.buildFileName(LocalDateTime.now())
 
@@ -39,7 +47,8 @@ class LogsBench(private val application: Application, private val scope: Corouti
 
     private fun writeZip(uri: Uri) {
         val destination = application.contentResolver.openOutputStream(uri, "wt") ?: throw FileNotFoundException(uri.toString())
-        val failed = destination.use { LogBundle.write(LogCollectors.build(reader.buildSources()), it, ::onProgress) }
+        val redactor = Redactor().takeIf { _hidePersonal.value }
+        val failed = destination.use { LogBundle.write(LogCollectors.build(reader.buildSources()), it, ::onProgress, redactor) }
         Log.i(TAG, "Logs saved; parts that failed: $failed")
     }
 

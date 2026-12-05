@@ -24,23 +24,41 @@ object LogBundle {
 
     fun buildFileName(time: LocalDateTime) = "lineage-pc-logs-${STAMP.format(time)}.zip"
 
-    /** Writes [parts] as a zip into [destination] (left open) and returns the files whose part failed. */
-    fun write(parts: List<LogPart>, destination: OutputStream, onProgress: (LogProgress) -> Unit = {}): List<String> {
+    /**
+     * Writes [parts] as a zip into [destination] (left open) and returns the files whose part failed.
+     * With a [redactor] every part goes through it and the zip carries the privacy note.
+     */
+    fun write(
+        parts: List<LogPart>,
+        destination: OutputStream,
+        onProgress: (LogProgress) -> Unit = {},
+        redactor: Redactor? = null,
+    ): List<String> {
         val zip = ZipOutputStream(destination)
+        redactor?.let { writeNote(zip) }
         val failed = parts.mapIndexedNotNull { index, part ->
             onProgress(LogProgress(index, parts.size, part.fileName))
-            writeEntry(zip, part)
+            writeEntry(zip, part, redactor)
         }
         zip.finish()
         onProgress(LogProgress(parts.size, parts.size, null))
         return failed
     }
 
+    private fun writeNote(zip: ZipOutputStream) {
+        zip.putNextEntry(ZipEntry(PrivacyNote.FILE_NAME))
+        zip.write(PrivacyNote.TEXT.toByteArray())
+        zip.closeEntry()
+    }
+
     /** The part's file; returns its name when the part failed. */
-    private fun writeEntry(zip: ZipOutputStream, part: LogPart): String? {
+    private fun writeEntry(zip: ZipOutputStream, part: LogPart, redactor: Redactor?): String? {
         zip.putNextEntry(ZipEntry(part.fileName))
         val entry = EntryStream(zip)
-        val error = runCatching { part.write(entry) }.exceptionOrNull()
+        val filtered = redactor?.let { RedactingStream(entry, it) }
+        val error = runCatching { part.write(filtered ?: entry) }.exceptionOrNull()
+        // What the part wrote before it failed is still filtered and kept.
+        filtered?.finish()
         error?.let(::rethrowDestinationFailure)
         error?.let { entry.write("\nCould not collect ${part.fileName}:\n${it.stackTraceToString()}".toByteArray()) }
         zip.closeEntry()
