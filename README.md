@@ -100,7 +100,9 @@ Works without a network, so it is the way to report a Wi-Fi that does not work:
 3. The file picker opens with a name like `lineage-pc-logs-20261126-1432.zip`; pick the USB drive and save.
 4. Android asks whether Diagnostics may access all device logs: allow it. Refused, `logcat.txt` and
    `kernel.txt` hold only Diagnostics' own lines.
-5. Wait for "Logs saved.", then attach the zip to the bug report.
+5. Leave **Hide personal information** on (the default) unless a developer asks for the raw logs. The zip then
+   goes through a filter (see below).
+6. Wait for "Logs saved.", then attach the zip to the bug report.
 
 The zip holds:
 
@@ -116,6 +118,16 @@ The zip holds:
 | `dumpsys-wifi.txt`, `dumpsys-bluetooth.txt` | `dumpsys wifi`, `dumpsys bluetooth_manager` |
 | `build.txt` | fingerprint, display id, type, Android version, SDK, security patch, model, kernel version and `/proc/version` |
 | `boots/boot-1/` to `boots/boot-3/` | the logs the system keeps of the last three starts (`/metadata/pc-logs`, boot-1 is the current one): `kernel.txt` (the kernel's, from the start), `logcat.txt*`, and `pstore/` after a kernel panic; `boots.txt` instead when there are none to read |
+
+With **Hide personal information** on, every file is filtered line by line (`Redactor`, so a big logcat never
+sits in memory) and the zip gets a `README-privacy.txt`. Masked: email addresses (`[email]`), account names in
+`Account {name=..., type=...}` (`[account]`), `Location[...]` dumps, coordinate pairs and `lat=`/`lon=` fields
+(`[location]`), Wi-Fi names (`[ssid-1a2b]`), MAC and BSSID addresses (`[mac-1a2b]`), serial numbers
+(`[serial]`), IMEI (`[imei]`), phone numbers (`[phone]`), public IPv4 and IPv6 addresses (`[ip]`; 10/8,
+172.16/12, 192.168/16, 127/8, link-local and unique local stay) and `/home/<name>` (`/home/[user]`). The
+code after a name is a hash salted per zip, so the same access point is recognizable inside one zip and
+cannot be looked up elsewhere. The filter cannot know every form: apps can still log personal data it does
+not recognize.
 
 Every file is best effort: a collector that fails keeps what it wrote and its error (with the stack trace)
 in its own file, and the other files are still written. Only a destination that fails (a USB drive pulled

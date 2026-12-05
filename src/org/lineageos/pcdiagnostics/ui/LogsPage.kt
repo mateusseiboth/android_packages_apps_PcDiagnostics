@@ -20,6 +20,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,12 +50,20 @@ private val STATUS_ROWS: Map<LogSaveStatus, (@Composable (LogSaveState) -> Unit)
 fun LogsPage(viewModel: DiagnosticsViewModel) {
     val bench = viewModel.logs
     val state by bench.state.collectAsStateWithLifecycle()
+    val hidePersonal by bench.hidePersonal.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(LogBundle.MIME_TYPE)) { uri -> uri?.let(bench::save) }
     val saveRow: @Composable ColumnScope.() -> Unit = {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             IconTile(Icons.Outlined.FolderZip, Accent.TERTIARY, size = 64.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(stringResource(R.string.logs_description), style = MaterialTheme.typography.bodyLarge)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Switch(checked = hidePersonal, onCheckedChange = bench::setHidePersonal, enabled = state.status != LogSaveStatus.SAVING)
+                    Column {
+                        Text(stringResource(R.string.logs_hide_personal), style = MaterialTheme.typography.bodyLarge)
+                        Text(stringResource(R.string.logs_hide_personal_hint), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
                 Button(
                     onClick = { picker.launch(bench.buildFileName()) },
                     enabled = state.status != LogSaveStatus.SAVING,

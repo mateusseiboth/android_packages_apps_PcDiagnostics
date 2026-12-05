@@ -249,6 +249,8 @@
     <string name="page_logs">Logs</string>
     <string name="page_logs_subtitle">For bug reports</string>
     <string name="logs_description">Save the system logs to a file, for example on a USB drive, and attach it to your bug report. If asked, allow access to the device logs.</string>
+    <string name="logs_hide_personal">Hide personal information</string>
+    <string name="logs_hide_personal_hint">Hides emails, accounts, locations, Wi-Fi names, MAC addresses, serial numbers and public IP addresses in the zip.</string>
     <string name="logs_save">Save logs</string>
     <string name="logs_saving">Saving logs: %1$d of %2$d</string>
     <string name="logs_saved">Logs saved.</string>
