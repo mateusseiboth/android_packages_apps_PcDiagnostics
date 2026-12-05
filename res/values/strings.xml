@@ -269,4 +269,7 @@
     <string name="google_cert_step_4">Wait a few minutes and restart the PC.</string>
     <string name="google_cert_step_5">If the Play Store still refuses, repeat with the system ID.</string>
     <string name="google_cert_changes">The ID changes when the data is erased or the system is reinstalled. Then register it again.</string>
+    <string name="chart_start">60 s ago</string>
+    <string name="chart_now">Now</string>
+    <string name="connectivity_tests">Connection tests</string>
 </resources>

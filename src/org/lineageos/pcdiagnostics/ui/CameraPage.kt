@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.NoPhotography
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -61,12 +64,12 @@ fun CameraPage(viewModel: DiagnosticsViewModel, onOpen: (Intent) -> Unit) {
     val permission = rememberPermission(Manifest.permission.CAMERA)
     val chosen = Cameras.findSelected(cameras, selected)
     val rows: List<CameraRow> = cameras.map { camera -> { CameraChoice(camera, camera == chosen) { bench.onSelected(camera) } } }
-    val none: CameraRow = { MessageRow(stringResource(R.string.camera_none)) }
+    val none: CameraRow = { MessageRow(stringResource(R.string.camera_none), Icons.Outlined.NoPhotography) }
     val access: CameraRow = { PermissionRow(permission, R.string.camera_permission_needed, R.string.camera_permission_denied, onOpen) }
     val live: List<CameraRow> = listOfNotNull(chosen).map { camera -> { PreviewRow(camera, bench.frames) } }
     val preview = live.takeIf { permission.isGranted } ?: live.map { access }
     val suite: CameraRow = { SuiteRowFor(viewModel.suites.getValue(SuiteKind.CAMERA), stringResource(R.string.run_camera)) }
-    InformationGroup(title = stringResource(R.string.camera_title), rows = rows.ifEmpty { listOf(none) } + preview + listOf(suite))
+    InformationGroup(title = stringResource(R.string.camera_title), icon = Icons.Outlined.PhotoCamera, rows = rows.ifEmpty { listOf(none) } + preview + listOf(suite))
 }
 
 @Composable

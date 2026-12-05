@@ -3,6 +3,7 @@ package org.lineageos.pcdiagnostics.ui
 import android.content.Context
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -10,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 
 /** A test state's container and the color drawn on it. */
@@ -23,36 +25,51 @@ data class StatePalette(
     val progress: StateColors,
 )
 
-private val LIGHT_STATES = StatePalette(
-    success = StateColors(Color(0xFFBEFFDC), Color(0xFF005237)),
-    failure = StateColors(Color(0xFFFFDADA), Color(0xFF920027)),
-    warning = StateColors(Color(0xFFFFDDB3), Color(0xFF624000)),
-    inactive = StateColors(Color(0x1F222415), Color(0x61222415)),
-    progress = StateColors(Color(0xFFDBE1FF), Color(0xFF244290)),
+/**
+ * Green for a passed test in the tone of the scheme's containers (light: a pale container, dark: a deep one),
+ * pulled a little toward the primary container so it sits with the wallpaper colors. The scheme has no green
+ * of its own, and pass and fail must read apart at a glance.
+ */
+private val SUCCESS_TONES = mapOf(
+    false to StateColors(Color.hsl(145f, 0.55f, 0.86f), Color.hsl(150f, 1f, 0.17f)),
+    true to StateColors(Color.hsl(145f, 0.35f, 0.21f), Color.hsl(145f, 0.70f, 0.76f)),
 )
+private const val SUCCESS_BLEND = 0.18f
 
-private val DARK_STATES = StatePalette(
-    success = StateColors(Color(0xFF27332A), Color(0xFF89F9AF)),
-    failure = StateColors(Color(0xFF332420), Color(0xFFFFB59E)),
-    warning = StateColors(Color(0xFF332D1F), Color(0xFFF7BD00)),
-    inactive = StateColors(Color(0x1FDBE4E6), Color(0x61DBE4E6)),
-    progress = StateColors(Color(0xFF172A30), Color(0xFF75D3F0)),
-)
+/** The states' colors from the scheme: failures on the error container, warnings on the tertiary one. */
+private fun buildStates(scheme: ColorScheme, isDark: Boolean): StatePalette {
+    val green = SUCCESS_TONES.getValue(isDark)
+    return StatePalette(
+        success = StateColors(
+            lerp(green.container, scheme.primaryContainer, SUCCESS_BLEND),
+            lerp(green.onContainer, scheme.onPrimaryContainer, SUCCESS_BLEND),
+        ),
+        failure = StateColors(scheme.errorContainer, scheme.onErrorContainer),
+        warning = StateColors(scheme.tertiaryContainer, scheme.onTertiaryContainer),
+        inactive = StateColors(scheme.surfaceContainerHighest, scheme.onSurfaceVariant),
+        progress = StateColors(scheme.primaryContainer, scheme.onPrimaryContainer),
+    )
+}
 
-val LocalStatePalette = staticCompositionLocalOf { LIGHT_STATES }
-
-private class Look(val scheme: (Context) -> ColorScheme, val states: StatePalette)
+val LocalStatePalette = staticCompositionLocalOf<StatePalette> { error("No DiagnosticsTheme") }
 
 /** The system's wallpaper colors, light or dark with the system setting. */
-private val LOOKS = mapOf(
-    false to Look(::dynamicLightColorScheme, LIGHT_STATES),
-    true to Look(::dynamicDarkColorScheme, DARK_STATES),
+private val SCHEMES: Map<Boolean, (Context) -> ColorScheme> = mapOf(
+    false to ::dynamicLightColorScheme,
+    true to ::dynamicDarkColorScheme,
 )
 
 @Composable
 fun DiagnosticsTheme(content: @Composable () -> Unit) {
-    val look = LOOKS.getValue(isSystemInDarkTheme())
-    CompositionLocalProvider(LocalStatePalette provides look.states) {
-        MaterialTheme(colorScheme = look.scheme(LocalContext.current), content = content)
+    val isDark = isSystemInDarkTheme()
+    val scheme = SCHEMES.getValue(isDark)(LocalContext.current)
+    // Text and icons outside a Surface take LocalContentColor, black by default: onSurface keeps them readable
+    // in the dark theme too, as in Files.
+    MaterialTheme(colorScheme = scheme) {
+        CompositionLocalProvider(
+            LocalStatePalette provides buildStates(scheme, isDark),
+            LocalContentColor provides scheme.onSurface,
+            content = content,
+        )
     }
 }

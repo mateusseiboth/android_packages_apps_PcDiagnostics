@@ -3,15 +3,11 @@ package org.lineageos.pcdiagnostics.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -19,13 +15,15 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PriorityHigh
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,6 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.lineageos.pcdiagnostics.R
 import org.lineageos.pcdiagnostics.core.Failed
@@ -62,15 +62,19 @@ private val CHIP_STYLES = mapOf(
     SuiteStatus.CANCELED to ChipStyle(Icons.Filled.Remove, StatePalette::inactive),
 )
 
-/** The suite button's label for each status; null is the card's own "Run ..." label. */
-private val BUTTON_LABELS: Map<SuiteStatus, Int?> = mapOf(
-    SuiteStatus.NOT_RUN to null,
-    SuiteStatus.RUNNING to R.string.stop_test,
-    SuiteStatus.PASSED to R.string.run_again,
-    SuiteStatus.WARNING to R.string.run_again,
-    SuiteStatus.FAILED to R.string.run_again,
-    SuiteStatus.CANCELED to R.string.run_again,
+/** The suite button's label for each status (null is the card's own "Run ..." label) and its icon. */
+private class SuiteAction(val label: Int?, val icon: ImageVector)
+
+private val SUITE_ACTIONS: Map<SuiteStatus, SuiteAction> = mapOf(
+    SuiteStatus.NOT_RUN to SuiteAction(null, Icons.Outlined.PlayArrow),
+    SuiteStatus.RUNNING to SuiteAction(R.string.stop_test, Icons.Outlined.Stop),
+    SuiteStatus.PASSED to SuiteAction(R.string.run_again, Icons.Outlined.Replay),
+    SuiteStatus.WARNING to SuiteAction(R.string.run_again, Icons.Outlined.Replay),
+    SuiteStatus.FAILED to SuiteAction(R.string.run_again, Icons.Outlined.Replay),
+    SuiteStatus.CANCELED to SuiteAction(R.string.run_again, Icons.Outlined.Replay),
 )
+
+private val REPORT_ICONS = mapOf(false to Icons.Outlined.ExpandMore, true to Icons.Outlined.ExpandLess)
 
 private val OUTCOME_STATUSES = mapOf(Passed::class to SuiteStatus.PASSED, Warning::class to SuiteStatus.WARNING, Failed::class to SuiteStatus.FAILED)
 
@@ -86,19 +90,19 @@ private fun statusOf(status: TestStatus): SuiteStatus = when (status) {
 
 /**
  * The bottom row of a card: the suite's status, "See report" once a test finished, and the button that
- * runs the suite, stops it or runs it again.
+ * runs the suite, stops it or runs it again. The report opens below with the card growing smoothly.
  */
 @Composable
 fun TestSuiteRow(state: SuiteState, runLabel: String, onRun: () -> Unit, onStop: () -> Unit) {
     var showReport by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SuiteSummary(state, Modifier.weight(1f))
             state.finished().takeIf { it.isNotEmpty() }?.let {
-                TextButton(onClick = { showReport = !showReport }) {
+                TextButton(onClick = { showReport = !showReport }, contentPadding = ButtonDefaults.TextButtonWithIconContentPadding) {
                     Text(stringResource(R.string.hide_report.takeIf { showReport } ?: R.string.see_report))
+                    Icon(REPORT_ICONS.getValue(showReport), contentDescription = null, modifier = Modifier.padding(start = 4.dp).size(ButtonDefaults.IconSize))
                 }
-                Spacer(Modifier.width(10.dp))
             }
             SuiteButton(state, runLabel, onRun, onStop)
         }
@@ -109,14 +113,15 @@ fun TestSuiteRow(state: SuiteState, runLabel: String, onRun: () -> Unit, onStop:
 @Composable
 private fun SuiteSummary(state: SuiteState, modifier: Modifier) {
     val running = state.tests.firstOrNull { it.status == TestStatus.Running }
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         StatusChip(state.overall)
         running?.let {
             Text(
                 stringResource(R.string.suite_running, stringResource(Texts.TEST_NAMES.getValue(it.name))),
-                Modifier.padding(start = 8.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -124,35 +129,31 @@ private fun SuiteSummary(state: SuiteState, modifier: Modifier) {
 
 @Composable
 private fun SuiteButton(state: SuiteState, runLabel: String, onRun: () -> Unit, onStop: () -> Unit) {
-    val label = BUTTON_LABELS.getValue(state.overall)?.let { stringResource(it) } ?: runLabel
-    Button(
-        onClick = onStop.takeIf { state.isRunning } ?: onRun,
-        shape = RoundedCornerShape(30.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        ),
-    ) { Text(label) }
+    val action = SUITE_ACTIONS.getValue(state.overall)
+    val label = action.label?.let { stringResource(it) } ?: runLabel
+    FilledTonalButton(onClick = onStop.takeIf { state.isRunning } ?: onRun, contentPadding = ButtonDefaults.ButtonWithIconContentPadding) {
+        Icon(action.icon, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+        Text(label, Modifier.padding(start = ButtonDefaults.IconSpacing))
+    }
 }
 
 @Composable
 private fun Report(tests: List<TestEntry>) {
-    Card(
-        Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.onSurface),
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            tests.forEach { ReportLine(it) }
-        }
+        tests.forEach { ReportLine(it) }
     }
 }
 
 @Composable
 private fun ReportLine(test: TestEntry) {
     val finding = (test.status as? TestStatus.Done)?.outcome?.finding
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(Modifier.weight(1f)) {
-            Text(stringResource(Texts.TEST_NAMES.getValue(test.name)), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(Texts.TEST_NAMES.getValue(test.name)), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             finding?.let { FindingText(it) }
         }
         StatusChip(statusOf(test.status))
@@ -168,22 +169,21 @@ fun FindingText(finding: Finding) {
     )
 }
 
-/** A small chip: a colored dot with the status icon, then the status name. */
+/** A tonal pill in the status's colors: its icon, then its name. */
 @Composable
 fun StatusChip(status: SuiteStatus) {
     val style = CHIP_STYLES.getValue(status)
     val colors = style.colors(LocalStatePalette.current)
-    Surface(color = MaterialTheme.colorScheme.surfaceBright, shape = RoundedCornerShape(6.dp)) {
-        Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(16.dp).clip(CircleShape).background(colors.onContainer), contentAlignment = Alignment.Center) {
-                Icon(style.icon, contentDescription = null, modifier = Modifier.size(12.dp), tint = MaterialTheme.colorScheme.surfaceBright)
-            }
-            Text(
-                stringResource(Texts.SUITE_STATUSES.getValue(status)),
-                Modifier.padding(horizontal = 4.dp),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
+    Row(
+        Modifier.clip(PILL_SHAPE).background(colors.container).padding(start = 8.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(style.icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = colors.onContainer)
+        Text(
+            stringResource(Texts.SUITE_STATUSES.getValue(status)),
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.onContainer,
+        )
     }
 }

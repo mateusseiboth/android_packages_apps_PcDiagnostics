@@ -7,7 +7,10 @@ in Kotlin and Jetpack Compose (Material 3, wallpaper colors).
 
 ## What it shows
 
-A navigation drawer (kept open on wide windows, behind a menu button on narrow ones) with:
+A sidebar (a rail of icons on a narrow window) with the pages below. Each page has a big header with its icon
+and its cards in one or two columns; the overview starts with summary cards (CPU usage with a trend line,
+memory, storage and, when there is one, the battery). Test results show as colored status labels (green
+passed, tertiary warning, red failed) in the wallpaper's palette, light or dark.
 
 - **Overview**: the device model and Android version, then one card each for
   - **Battery** (only when the PC has one): level, status (charging, on battery, fully charged), time to
@@ -93,7 +96,7 @@ portal check page is the system's own (`captive_portal_https_url`, AOSP default 
 Works without a network, so it is the way to report a Wi-Fi that does not work:
 
 1. Plug in a USB drive (or use any folder the file picker offers).
-2. Open **Diagnostics**, then **Logs** in the drawer, and press **Save logs**.
+2. Open **Diagnostics**, then **Logs** in the sidebar, and press **Save logs**.
 3. The file picker opens with a name like `lineage-pc-logs-20261126-1432.zip`; pick the USB drive and save.
 4. Android asks whether Diagnostics may access all device logs: allow it. Refused, `logcat.txt` and
    `kernel.txt` hold only Diagnostics' own lines.
