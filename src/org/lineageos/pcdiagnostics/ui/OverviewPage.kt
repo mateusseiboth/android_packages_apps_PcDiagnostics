@@ -3,6 +3,7 @@ package org.lineageos.pcdiagnostics.ui
 import android.os.Build
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -31,6 +32,7 @@ import org.lineageos.pcdiagnostics.core.GpuVendor
 import org.lineageos.pcdiagnostics.core.IdleShare
 
 private const val HISTORY_CAPACITY = 60
+private val TWO_COLUMNS = 900.dp
 
 /** Battery (when there is one), CPU, memory and storage, each with its live numbers and its tests. */
 @Composable
@@ -42,26 +44,49 @@ fun OverviewPage(viewModel: DiagnosticsViewModel) {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        readings.battery?.let { BatteryCard(it, viewModel.suites.getValue(SuiteKind.BATTERY)) }
-        CpuCard(readings, viewModel.suites.getValue(SuiteKind.CPU))
-        readings.cpuIdle.takeIf { it.isNotEmpty() }?.let { IdleCard(it) }
-        readings.gpus.forEach { GpuCard(it) }
-        AmountCard(
-            title = stringResource(R.string.memory_title),
-            usedBytes = readings.memory.usedBytes,
-            totalBytes = readings.memory.totalBytes,
-            usedFraction = readings.memory.usedFraction,
-            suite = viewModel.suites.getValue(SuiteKind.MEMORY),
-            runLabel = stringResource(R.string.run_memory),
+        CardColumns(
+            buildList<@Composable () -> Unit> {
+                readings.battery?.let { battery -> add { BatteryCard(battery, viewModel.suites.getValue(SuiteKind.BATTERY)) } }
+                add { CpuCard(readings, viewModel.suites.getValue(SuiteKind.CPU)) }
+                readings.cpuIdle.takeIf { it.isNotEmpty() }?.let { idle -> add { IdleCard(idle) } }
+                readings.gpus.forEach { gpu -> add { GpuCard(gpu) } }
+                add {
+                    AmountCard(
+                        title = stringResource(R.string.memory_title),
+                        usedBytes = readings.memory.usedBytes,
+                        totalBytes = readings.memory.totalBytes,
+                        usedFraction = readings.memory.usedFraction,
+                        suite = viewModel.suites.getValue(SuiteKind.MEMORY),
+                        runLabel = stringResource(R.string.run_memory),
+                    )
+                }
+                add {
+                    AmountCard(
+                        title = stringResource(R.string.storage_title),
+                        usedBytes = readings.storage.usedBytes,
+                        totalBytes = readings.storage.totalBytes,
+                        usedFraction = readings.storage.usedFraction,
+                        suite = viewModel.suites.getValue(SuiteKind.STORAGE),
+                        runLabel = stringResource(R.string.run_storage),
+                    )
+                }
+            },
         )
-        AmountCard(
-            title = stringResource(R.string.storage_title),
-            usedBytes = readings.storage.usedBytes,
-            totalBytes = readings.storage.totalBytes,
-            usedFraction = readings.storage.usedFraction,
-            suite = viewModel.suites.getValue(SuiteKind.STORAGE),
-            runLabel = stringResource(R.string.run_storage),
-        )
+    }
+}
+
+/** One column of cards, or two side by side (even cards left, odd right) when the window is wide. */
+@Composable
+private fun CardColumns(cards: List<@Composable () -> Unit>) {
+    BoxWithConstraints {
+        if (maxWidth < TWO_COLUMNS) {
+            return@BoxWithConstraints Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { cards.forEach { card -> card() } }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            cards.withIndex().groupBy { it.index % 2 }.values.forEach { column ->
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) { column.forEach { it.value() } }
+            }
+        }
     }
 }
 

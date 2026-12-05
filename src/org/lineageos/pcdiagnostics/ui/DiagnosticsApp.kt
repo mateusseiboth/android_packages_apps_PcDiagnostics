@@ -13,7 +13,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -138,7 +142,10 @@ private fun Drawer(page: Page, viewModel: DiagnosticsViewModel, onOpen: (Intent)
                 onPicked()
             }
         }
-        viewModel.taskManagerIntent?.let { intent -> DrawerItem(TASK_MANAGER, selected = false) { onOpen(intent) } }
+        viewModel.taskManagerIntent?.let { intent ->
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            DrawerItem(TASK_MANAGER, selected = false) { onOpen(intent) }
+        }
     }
 }
 
@@ -168,9 +175,14 @@ private fun PageFrame(destination: Destination, content: @Composable () -> Unit)
             Modifier.widthIn(max = PAGE_MAX_WIDTH).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(destination.icon, contentDescription = null, modifier = Modifier.padding(horizontal = 9.dp).size(25.dp))
-                Text(stringResource(destination.title), style = MaterialTheme.typography.titleLarge)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Box(Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+                    Icon(destination.icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(26.dp))
+                }
+                Column {
+                    Text(stringResource(destination.title), style = MaterialTheme.typography.headlineSmall)
+                    Text(stringResource(destination.subtitle), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             content()
         }

@@ -23,6 +23,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import org.lineageos.pcdiagnostics.core.ChartPoint
@@ -31,23 +33,29 @@ import org.lineageos.pcdiagnostics.core.ChartScale
 data class ChartSeries(val values: List<Double>, val color: Color)
 
 private const val GRID_LINES = 5
+private const val GRID_ALPHA = 0.6f
+private const val AREA_ALPHA = 0.14f
 
 /** Percent values over time, newest on the right, over a grid of [GRID_LINES] lines. */
 @Composable
 fun LineChart(series: List<ChartSeries>, capacity: Int, modifier: Modifier = Modifier) {
     val scale = ChartScale(capacity, maxValue = 100.0)
-    val gridColors = listOf(MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.colorScheme.outlineVariant)
-    Canvas(modifier.fillMaxWidth().height(160.dp)) {
-        drawGrid(gridColors)
+    val gridColor = MaterialTheme.colorScheme.outlineVariant
+    // The plot sits on its own rounded tile, so the lines stay readable on any wallpaper palette.
+    Canvas(
+        modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        drawGrid(gridColor)
         series.forEach { drawSeries(scale.buildPoints(it.values), it.color) }
     }
 }
 
-private fun DrawScope.drawGrid(colors: List<Color>) {
+private fun DrawScope.drawGrid(color: Color) {
     val stroke = 1.dp.toPx()
-    (0 until GRID_LINES).forEach { line ->
+    (1 until GRID_LINES - 1).forEach { line ->
         val y = size.height * line / (GRID_LINES - 1)
-        drawLine(colors[line % colors.size], Offset(0f, y), Offset(size.width, y), strokeWidth = stroke)
+        drawLine(color.copy(alpha = GRID_ALPHA), Offset(0f, y), Offset(size.width, y), strokeWidth = stroke)
     }
 }
 
@@ -58,17 +66,24 @@ private fun DrawScope.drawSeries(points: List<ChartPoint>, color: Color) {
         toOffset(first).let { moveTo(it.x, it.y) }
         points.drop(1).map(toOffset).forEach { lineTo(it.x, it.y) }
     }
-    drawPath(path, color, style = Stroke(width = 3.dp.toPx()))
+    val area = Path().apply {
+        addPath(path)
+        lineTo(toOffset(points.last()).x, size.height)
+        lineTo(toOffset(first).x, size.height)
+        close()
+    }
+    drawPath(area, color.copy(alpha = AREA_ALPHA))
+    drawPath(path, color, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
 
 /** A rounded bar filled up to [fraction]. */
 @Composable
 fun UsageBar(fraction: Float, modifier: Modifier = Modifier) {
     Box(
-        modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
+        modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest),
     ) {
-        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.primary))
+        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).fillMaxHeight().clip(RoundedCornerShape(5.dp)).background(MaterialTheme.colorScheme.primary))
     }
 }
 
