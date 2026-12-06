@@ -16,7 +16,8 @@ data class WifiDetails(
 data class NetworkSnapshot(
     val kind: NetworkKind,
     val addresses: List<String>,
-    val gateway: String?,
+    /** Every default gateway, the IPv4 one first. An IPv6 link-local one may carry its scope (%wlan0). */
+    val gateways: List<String>,
     val dnsServers: List<String>,
     val wifi: WifiDetails?,
 )
@@ -67,9 +68,18 @@ class LocalNetworkTest(private val network: NetworkSnapshot, private val probe: 
     override val name = TestName.NETWORK_LOCAL
 
     override fun run(cancel: CancelSignal): TestOutcome {
-        val gateway = network.gateway ?: return Failed(Finding(FindingKey.NETWORK_NO_GATEWAY))
-        return judge(!probe.isReachable(gateway) to { Warning(Finding(FindingKey.NETWORK_GATEWAY_UNREACHABLE, listOf(gateway))) })
+        if (network.gateways.isEmpty()) return Failed(Finding(FindingKey.NETWORK_NO_GATEWAY))
+        val silent = network.gateways.filterNot(probe::isReachable)
+        val mustAnswer = silent.filterNot(::isLinkLocalIpv6)
+        // Routers and phone hotspots often ignore echo on their link-local IPv6 address while the
+        // network works: the name and internet tests judge those. Any gateway that answers is enough.
+        return judge(
+            (silent.size == network.gateways.size && mustAnswer.isNotEmpty()) to
+                { Warning(Finding(FindingKey.NETWORK_GATEWAY_UNREACHABLE, listOf(mustAnswer.joinToString()))) },
+        )
     }
+
+    private fun isLinkLocalIpv6(address: String) = address.startsWith("fe80:", ignoreCase = true)
 }
 
 class NameResolutionTest(

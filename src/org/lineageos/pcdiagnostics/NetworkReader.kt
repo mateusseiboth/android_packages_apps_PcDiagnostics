@@ -9,6 +9,7 @@ import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.provider.Settings
 import java.net.HttpURLConnection
+import java.net.Inet6Address
 import java.net.URL
 import org.lineageos.pcdiagnostics.core.HttpResult
 import org.lineageos.pcdiagnostics.core.NetworkKind
@@ -31,19 +32,26 @@ class NetworkReader(context: Context) {
         return NetworkSnapshot(
             kind = kind,
             addresses = link.linkAddresses.mapNotNull { it.address.hostAddress },
-            gateway = findGateway(link),
+            gateways = findGateways(link),
             dnsServers = link.dnsServers.mapNotNull { it.hostAddress },
             wifi = readWifi().takeIf { kind == NetworkKind.WIFI },
         )
     }
 
-    fun buildProbe(): NetworkProbe? = connectivity.activeNetwork?.let(::AndroidNetworkProbe)
+    fun buildProbe(): NetworkProbe? =
+        connectivity.activeNetwork?.let { AndroidNetworkProbe(it, connectivity.getLinkProperties(it)?.interfaceName) }
 
     /** The page the system itself uses to find captive portals. */
     fun readCheckUrl(): String = Settings.Global.getString(resolver, CHECK_URL_SETTING) ?: DEFAULT_CHECK_URL
 
-    private fun findGateway(link: LinkProperties): String? =
-        link.routes.firstOrNull { it.isDefaultRoute && it.hasGateway() }?.gateway?.hostAddress
+    /** The default gateways, IPv4 first, without repeats. */
+    private fun findGateways(link: LinkProperties): List<String> =
+        link.routes
+            .filter { it.isDefaultRoute && it.hasGateway() }
+            .mapNotNull { it.gateway }
+            .sortedBy { it is Inet6Address }
+            .mapNotNull { it.hostAddress }
+            .distinct()
 
     @Suppress("DEPRECATION") // The only call that answers right away; NETWORK_SETTINGS keeps SSID and BSSID in it.
     private fun readWifi(): WifiDetails? {
@@ -70,9 +78,13 @@ class NetworkReader(context: Context) {
 }
 
 /** Network calls bound to one network, so a VPN or another interface does not answer for it. */
-class AndroidNetworkProbe(private val network: Network) : NetworkProbe {
+class AndroidNetworkProbe(private val network: Network, private val interfaceName: String? = null) : NetworkProbe {
     override fun isReachable(host: String): Boolean =
-        runCatching { network.getByName(host).isReachable(TIMEOUT_MILLIS) }.getOrDefault(false)
+        runCatching { network.getByName(withScope(host)).isReachable(TIMEOUT_MILLIS) }.getOrDefault(false)
+
+    /** A link-local IPv6 address means nothing without the interface it is on. */
+    private fun withScope(host: String): String =
+        if (interfaceName != null && host.startsWith("fe80:", ignoreCase = true) && '%' !in host) "$host%$interfaceName" else host
 
     override fun resolve(host: String): Long? = runCatching { timed { network.getAllByName(host) }.second }.getOrNull()
 

@@ -100,7 +100,7 @@ private fun buildAddressDetails(network: NetworkSnapshot): List<Pair<String, Str
     val joined = { values: List<String> -> values.joinToString(", ").ifEmpty { unavailable } }
     return listOf(
         stringResource(R.string.label_ip) to joined(network.addresses),
-        stringResource(R.string.label_gateway) to (network.gateway ?: unavailable),
+        stringResource(R.string.label_gateway) to joined(network.gateways),
         stringResource(R.string.label_dns) to joined(network.dnsServers),
     )
 }

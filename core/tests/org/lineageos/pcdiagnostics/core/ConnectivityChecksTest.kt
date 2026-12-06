@@ -9,16 +9,17 @@ class ConnectivityChecksTest {
 
     private class FakeProbe(
         val reachable: Boolean = true,
+        val answering: Set<String>? = null,
         val dnsMillis: Long? = 20,
         val http: HttpResult? = HttpResult(204, 100),
     ) : NetworkProbe {
-        override fun isReachable(host: String) = reachable
+        override fun isReachable(host: String) = answering?.contains(host) ?: reachable
         override fun resolve(host: String) = dnsMillis
         override fun fetch(url: String) = http
     }
 
     private val wifi = WifiDetails(ssid = "Home", bssid = "aa:bb", rssiDbm = -50, frequencyMhz = 5180, security = WifiSecurity.SECURED)
-    private val network = NetworkSnapshot(NetworkKind.WIFI, listOf("192.168.0.10"), gateway = "192.168.0.1", dnsServers = listOf("192.168.0.1"), wifi = wifi)
+    private val network = NetworkSnapshot(NetworkKind.WIFI, listOf("192.168.0.10"), gateways = listOf("192.168.0.1"), dnsServers = listOf("192.168.0.1"), wifi = wifi)
 
     @Test
     fun `signal levels from rssi`() {
@@ -40,10 +41,41 @@ class ConnectivityChecksTest {
     @Test
     fun `local network needs a gateway that answers`() {
         assertEquals(Passed(), LocalNetworkTest(network, FakeProbe()).run(notCanceled))
-        assertEquals(Failed(Finding(FindingKey.NETWORK_NO_GATEWAY)), LocalNetworkTest(network.copy(gateway = null), FakeProbe()).run(notCanceled))
+        assertEquals(Failed(Finding(FindingKey.NETWORK_NO_GATEWAY)), LocalNetworkTest(network.copy(gateways = emptyList()), FakeProbe()).run(notCanceled))
         assertEquals(
             Warning(Finding(FindingKey.NETWORK_GATEWAY_UNREACHABLE, listOf("192.168.0.1"))),
             LocalNetworkTest(network, FakeProbe(reachable = false)).run(notCanceled),
+        )
+    }
+
+    @Test
+    fun `local network checks every gateway and one that answers is enough`() {
+        val both = network.copy(gateways = listOf("fe80::1", "192.168.0.1"))
+
+        assertEquals(Passed(), LocalNetworkTest(both, FakeProbe(answering = setOf("192.168.0.1"))).run(notCanceled))
+        assertEquals(Passed(), LocalNetworkTest(both, FakeProbe(answering = setOf("fe80::1"))).run(notCanceled))
+        assertEquals(
+            Warning(Finding(FindingKey.NETWORK_GATEWAY_UNREACHABLE, listOf("192.168.0.1"))),
+            LocalNetworkTest(both, FakeProbe(reachable = false)).run(notCanceled),
+        )
+    }
+
+    @Test
+    fun `an ipv6 link-local gateway that does not echo is no failure`() {
+        val onlyIpv6 = network.copy(gateways = listOf("fe80::80ae:94ff:fe30:9d42"))
+        val scoped = network.copy(gateways = listOf("fe80::1%wlan0"))
+
+        assertEquals(Passed(), LocalNetworkTest(onlyIpv6, FakeProbe(reachable = false)).run(notCanceled))
+        assertEquals(Passed(), LocalNetworkTest(scoped, FakeProbe(reachable = false)).run(notCanceled))
+    }
+
+    @Test
+    fun `an ipv6 gateway that is not link-local still needs an answer`() {
+        val global = network.copy(gateways = listOf("2409:40d2::1"))
+
+        assertEquals(
+            Warning(Finding(FindingKey.NETWORK_GATEWAY_UNREACHABLE, listOf("2409:40d2::1"))),
+            LocalNetworkTest(global, FakeProbe(reachable = false)).run(notCanceled),
         )
     }
 
