@@ -55,7 +55,7 @@ passed, tertiary warning, red failed) in the wallpaper's palette, light or dark.
   Test: frames arrive and the picture is not dark (a covered lens), judged from the preview's frames
   after a second for the exposure to settle.
   On a MacBook with a FaceTime HD camera (PCI `14e4:1570`) that has no firmware yet, the page starts with a
-  **Download firmware** button: it sets `vendor.pc.facetimehd.install`, init's `pc-facetimehd-fw` service
+  **Download firmware** button: it starts (`ctl.start`) init's `pc-facetimehd-fw` service, which
   fetches Apple's firmware and sensor files (about 18 MB, checked against pinned SHA-256 sums) and starts the
   camera, and the page follows `vendor.pc.facetimehd.state` (`missing`, `downloading`, `installed`, `failed`).
   The properties are served by `device/pc/pc_x86_64` (`rootdir/pc-facetimehd-firmware.sh`).

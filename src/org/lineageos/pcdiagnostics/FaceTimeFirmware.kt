@@ -9,8 +9,8 @@ import kotlinx.coroutines.flow.flow
 
 /**
  * The FaceTime HD camera of MacBooks needs Apple's firmware, which cannot be shipped: the system downloads it from
- * Apple on request (rootdir/pc-facetimehd-firmware.sh in device/pc/pc_x86_64). init serves two properties: the state
- * (unset without this camera, then missing, downloading, installed or failed) and the request.
+ * Apple on request (rootdir/pc-facetimehd-firmware.sh in device/pc/pc_x86_64). init serves the state
+ * (unset without this camera, then missing, downloading, installed or failed); ctl.start runs the download.
  */
 object FaceTimeFirmware {
     const val STATE_MISSING = "missing"
@@ -19,7 +19,7 @@ object FaceTimeFirmware {
     const val STATE_FAILED = "failed"
 
     private const val STATE = "vendor.pc.facetimehd.state"
-    private const val INSTALL = "vendor.pc.facetimehd.install"
+    private const val SERVICE = "pc-facetimehd-fw"
 
     /** The state now and whenever it changes; empty on a PC without the camera. */
     fun watchState(): Flow<String> = flow {
@@ -29,5 +29,5 @@ object FaceTimeFirmware {
         }
     }.distinctUntilChanged()
 
-    fun requestDownload() = SystemProperties.set(INSTALL, "1")
+    fun requestDownload() = SystemProperties.set("ctl.start", SERVICE)
 }
