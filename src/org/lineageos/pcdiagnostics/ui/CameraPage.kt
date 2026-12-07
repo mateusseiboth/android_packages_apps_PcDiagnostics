@@ -23,6 +23,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.NoPhotography
 import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -48,6 +51,7 @@ import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.awaitCancellation
 import org.lineageos.pcdiagnostics.CameraFrames
 import org.lineageos.pcdiagnostics.DiagnosticsViewModel
+import org.lineageos.pcdiagnostics.FaceTimeFirmware
 import org.lineageos.pcdiagnostics.R
 import org.lineageos.pcdiagnostics.SuiteKind
 import org.lineageos.pcdiagnostics.core.CameraDescription
@@ -64,12 +68,33 @@ fun CameraPage(viewModel: DiagnosticsViewModel, onOpen: (Intent) -> Unit) {
     val permission = rememberPermission(Manifest.permission.CAMERA)
     val chosen = Cameras.findSelected(cameras, selected)
     val rows: List<CameraRow> = cameras.map { camera -> { CameraChoice(camera, camera == chosen) { bench.onSelected(camera) } } }
+    val firmware by bench.firmware.collectAsStateWithLifecycle()
+    val download: List<CameraRow> = listOfNotNull(FIRMWARE_MESSAGES[firmware]).map { message -> { FirmwareRow(message, firmware in FIRMWARE_RETRIABLE, bench::onDownloadFirmware) } }
     val none: CameraRow = { MessageRow(stringResource(R.string.camera_none), Icons.Outlined.NoPhotography) }
     val access: CameraRow = { PermissionRow(permission, R.string.camera_permission_needed, R.string.camera_permission_denied, onOpen) }
     val live: List<CameraRow> = listOfNotNull(chosen).map { camera -> { PreviewRow(camera, bench.frames) } }
     val preview = live.takeIf { permission.isGranted } ?: live.map { access }
     val suite: CameraRow = { SuiteRowFor(viewModel.suites.getValue(SuiteKind.CAMERA), stringResource(R.string.run_camera)) }
-    InformationGroup(title = stringResource(R.string.camera_title), icon = Icons.Outlined.PhotoCamera, rows = rows.ifEmpty { listOf(none) } + preview + listOf(suite))
+    InformationGroup(title = stringResource(R.string.camera_title), icon = Icons.Outlined.PhotoCamera, rows = download + rows.ifEmpty { listOf(none) } + preview + listOf(suite))
+}
+
+private val FIRMWARE_MESSAGES = mapOf(
+    FaceTimeFirmware.STATE_MISSING to R.string.facetime_firmware_missing,
+    FaceTimeFirmware.STATE_DOWNLOADING to R.string.facetime_firmware_downloading,
+    FaceTimeFirmware.STATE_INSTALLED to R.string.facetime_firmware_installed,
+    FaceTimeFirmware.STATE_FAILED to R.string.facetime_firmware_failed,
+)
+private val FIRMWARE_RETRIABLE = setOf(FaceTimeFirmware.STATE_MISSING, FaceTimeFirmware.STATE_FAILED)
+
+/** What to do about the FaceTime HD camera's firmware: a message, and the download while it can start. */
+@Composable
+private fun FirmwareRow(message: Int, canDownload: Boolean, onDownload: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(stringResource(message), style = MaterialTheme.typography.bodyMedium)
+        if (canDownload) {
+            FilledTonalButton(onClick = onDownload) { Text(stringResource(R.string.facetime_firmware_download)) }
+        }
+    }
 }
 
 @Composable

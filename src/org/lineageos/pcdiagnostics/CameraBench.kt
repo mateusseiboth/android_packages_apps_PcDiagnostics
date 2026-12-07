@@ -19,6 +19,10 @@ class CameraBench(private val application: Application, scope: CoroutineScope) {
     val cameras: StateFlow<List<CameraDescription>> = reader.watchCameras()
         .stateIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptyList())
 
+    /** The FaceTime HD camera's firmware: empty on a PC without that camera. */
+    val firmware: StateFlow<String> = FaceTimeFirmware.watchState()
+        .stateIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), "")
+
     private val _selected = MutableStateFlow<String?>(null)
     val selected: StateFlow<String?> = _selected.asStateFlow()
 
@@ -26,6 +30,8 @@ class CameraBench(private val application: Application, scope: CoroutineScope) {
 
     /** The test judges the frames of the preview on the page. */
     val suite = SuiteController(scope) { listOf(CameraTest(reader.readCameras(), ::hasCameraPermission, frames)) }
+
+    fun onDownloadFirmware() = FaceTimeFirmware.requestDownload()
 
     fun onSelected(camera: CameraDescription) {
         _selected.value = camera.id

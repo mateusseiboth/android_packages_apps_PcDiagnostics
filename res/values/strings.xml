@@ -240,6 +240,11 @@
     <string name="camera_permission_needed">Allow camera access to see the preview.</string>
     <string name="camera_permission_denied">Camera access is off. Turn it on in the app settings.</string>
     <string name="camera_open_failed">Can\'t open this camera. Close other apps using it and try again.</string>
+    <string name="facetime_firmware_missing">Apple\'s firmware is needed for the FaceTime HD camera of this Mac. It is downloaded from Apple, about 18 MB.</string>
+    <string name="facetime_firmware_downloading">Downloading the camera\'s firmware from Apple. This takes a minute.</string>
+    <string name="facetime_firmware_installed">The camera\'s firmware is installed. The camera shows up in a few seconds.</string>
+    <string name="facetime_firmware_failed">Could not download the firmware from Apple. Check the internet connection and try again.</string>
+    <string name="facetime_firmware_download">Download firmware</string>
     <string name="run_camera">Run camera test</string>
     <string name="test_camera">Camera test</string>
     <string name="finding_camera_none">No camera found. Connect a camera.</string>
