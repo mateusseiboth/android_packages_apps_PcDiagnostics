@@ -69,7 +69,7 @@ fun CameraPage(viewModel: DiagnosticsViewModel, onOpen: (Intent) -> Unit) {
     val chosen = Cameras.findSelected(cameras, selected)
     val rows: List<CameraRow> = cameras.map { camera -> { CameraChoice(camera, camera == chosen) { bench.onSelected(camera) } } }
     val firmware by bench.firmware.collectAsStateWithLifecycle()
-    val download: List<CameraRow> = listOfNotNull(FIRMWARE_MESSAGES[firmware]).map { message -> { FirmwareRow(message, firmware in FIRMWARE_RETRIABLE, bench::onDownloadFirmware) } }
+    val download: List<CameraRow> = listOfNotNull(FIRMWARE_MESSAGES[firmware] ?: FIRMWARE_MESSAGES[FaceTimeFirmware.stateOf(firmware)]).map { message -> { FirmwareRow(message, FaceTimeFirmware.stateOf(firmware) in FIRMWARE_RETRIABLE, bench::onDownloadFirmware) } }
     val none: CameraRow = { MessageRow(stringResource(R.string.camera_none), Icons.Outlined.NoPhotography) }
     val access: CameraRow = { PermissionRow(permission, R.string.camera_permission_needed, R.string.camera_permission_denied, onOpen) }
     val live: List<CameraRow> = listOfNotNull(chosen).map { camera -> { PreviewRow(camera, bench.frames) } }
@@ -83,6 +83,12 @@ private val FIRMWARE_MESSAGES = mapOf(
     FaceTimeFirmware.STATE_DOWNLOADING to R.string.facetime_firmware_downloading,
     FaceTimeFirmware.STATE_INSTALLED to R.string.facetime_firmware_installed,
     FaceTimeFirmware.STATE_FAILED to R.string.facetime_firmware_failed,
+    "${FaceTimeFirmware.STATE_FAILED}:network" to R.string.facetime_firmware_failed,
+    "${FaceTimeFirmware.STATE_FAILED}:clock" to R.string.facetime_firmware_failed_clock,
+    "${FaceTimeFirmware.STATE_FAILED}:apple" to R.string.facetime_firmware_failed_apple,
+    "${FaceTimeFirmware.STATE_FAILED}:damaged" to R.string.facetime_firmware_failed_damaged,
+    "${FaceTimeFirmware.STATE_FAILED}:storage" to R.string.facetime_firmware_failed_storage,
+    "${FaceTimeFirmware.STATE_FAILED}:tools" to R.string.facetime_firmware_failed_tools,
 )
 private val FIRMWARE_RETRIABLE = setOf(FaceTimeFirmware.STATE_MISSING, FaceTimeFirmware.STATE_FAILED)
 

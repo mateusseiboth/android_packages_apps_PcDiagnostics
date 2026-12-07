@@ -19,15 +19,28 @@ object FaceTimeFirmware {
     const val STATE_FAILED = "failed"
 
     private const val STATE = "vendor.pc.facetimehd.state"
+    private const val REASON = "vendor.pc.facetimehd.reason"
     private const val SERVICE = "pc-facetimehd-fw"
 
-    /** The state now and whenever it changes; empty on a PC without the camera. */
+    /**
+     * The state now and whenever it changes; empty on a PC without the camera. A failure reads "failed:" and the reason
+     * the download script gave (network, clock, apple, damaged, storage or tools).
+     */
     fun watchState(): Flow<String> = flow {
         while (true) {
-            emit(SystemProperties.get(STATE, ""))
+            emit(readState())
             delay(1.seconds)
         }
     }.distinctUntilChanged()
+
+    private fun readState(): String {
+        val state = SystemProperties.get(STATE, "")
+        val reason = SystemProperties.get(REASON, "")
+        return if (state == STATE_FAILED && reason.isNotEmpty()) "$state:$reason" else state
+    }
+
+    /** The state without the reason. */
+    fun stateOf(key: String): String = key.substringBefore(':')
 
     fun requestDownload() = SystemProperties.set("ctl.start", SERVICE)
 }

@@ -244,6 +244,11 @@
     <string name="facetime_firmware_downloading">Baixando o firmware da câmera da Apple. Isso leva cerca de um minuto.</string>
     <string name="facetime_firmware_installed">O firmware da câmera está instalado. A câmera aparece em alguns segundos.</string>
     <string name="facetime_firmware_failed">Não foi possível baixar o firmware da Apple. Verifique a conexão com a internet e tente de novo.</string>
+    <string name="facetime_firmware_failed_clock">Não foi possível baixar o firmware: a data ou a hora deste PC está errada. Ajuste em Configurações e tente de novo.</string>
+    <string name="facetime_firmware_failed_apple">O servidor da Apple não entregou o arquivo. Tente de novo mais tarde.</string>
+    <string name="facetime_firmware_failed_damaged">O download da Apple chegou com defeito. Tente de novo.</string>
+    <string name="facetime_firmware_failed_storage">Não foi possível salvar o firmware. Libere espaço e tente de novo.</string>
+    <string name="facetime_firmware_failed_tools">Esta imagem do sistema não consegue baixar o firmware. Atualize o sistema e tente de novo.</string>
     <string name="facetime_firmware_download">Baixar firmware</string>
     <string name="run_camera">Testar câmera</string>
     <string name="test_camera">Teste da câmera</string>

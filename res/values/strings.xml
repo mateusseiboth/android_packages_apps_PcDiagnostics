@@ -244,6 +244,11 @@
     <string name="facetime_firmware_downloading">Downloading the camera\'s firmware from Apple. This takes a minute.</string>
     <string name="facetime_firmware_installed">The camera\'s firmware is installed. The camera shows up in a few seconds.</string>
     <string name="facetime_firmware_failed">Could not download the firmware from Apple. Check the internet connection and try again.</string>
+    <string name="facetime_firmware_failed_clock">Could not download the firmware: the date or time of this PC is wrong. Set them in Settings and try again.</string>
+    <string name="facetime_firmware_failed_apple">Apple\'s server did not give the file. Try again later.</string>
+    <string name="facetime_firmware_failed_damaged">The download from Apple arrived damaged. Try again.</string>
+    <string name="facetime_firmware_failed_storage">Could not save the firmware. Free some space and try again.</string>
+    <string name="facetime_firmware_failed_tools">This system image cannot download the firmware. Update the system and try again.</string>
     <string name="facetime_firmware_download">Download firmware</string>
     <string name="run_camera">Run camera test</string>
     <string name="test_camera">Camera test</string>
