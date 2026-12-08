@@ -127,7 +127,7 @@ The zip holds:
 With **Hide personal information** on, every file is filtered line by line (`Redactor`, so a big logcat never
 sits in memory) and the zip gets a `README-privacy.txt`. Masked: email addresses (`[email]`), account names in
 `Account {name=..., type=...}` (`[account]`), `Location[...]` dumps, coordinate pairs and `lat=`/`lon=` fields
-(`[location]`), Wi-Fi names (`[ssid-1a2b]`), MAC and BSSID addresses (`[mac-1a2b]`), serial numbers
+(`[location]`), Wi-Fi names (`[ssid-1a2b]`, also in RSSI and SIGNAL_POLL lines, next to a BSSID and in the "filtered out due to low signal strength" lists), every MAC-looking token (`[mac-1a2b]`), serial numbers
 (`[serial]`), IMEI (`[imei]`), phone numbers (`[phone]`), public IPv4 and IPv6 addresses (`[ip]`; 10/8,
 172.16/12, 192.168/16, 127/8, link-local and unique local stay) and `/home/<name>` (`/home/[user]`). The
 code after a name is a hash salted per zip, so the same access point is recognizable inside one zip and

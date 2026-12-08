@@ -19,8 +19,13 @@ class Redactor(private val salt: ByteArray = SecureRandom().generateSeed(SALT_SI
         replacing(LOCATION_DUMP) { "[location]" },
         replacing(COORDINATES) { "[location]" },
         replacing(COORDINATE_FIELD) { "${it.groupValues[1]}[location]" },
+        replacing(NAME_QUOTED_BEFORE_MAC) { "\"[ssid-${hash(it.groupValues[1])}]\"${it.groupValues[2]}" },
+        replacing(NAME_BEFORE_MAC) { "[ssid-${hash(it.groupValues[1])}]" },
         replacing(MAC) { "[mac-${hash(it.value.lowercase())}]" },
+        replacing(MAC_DOTTED) { "[mac-${hash(it.value.lowercase())}]" },
+        replacing(MAC_FIELD_BARE) { "${it.groupValues[1]}[mac-${hash(it.groupValues[2].lowercase())}]" },
         replacing(SSID_QUOTED) { "${it.groupValues[1]}\"[ssid-${hash(it.groupValues[2])}]\"" },
+        replacing(SSID_SINGLE_QUOTED) { "${it.groupValues[1]}'[ssid-${hash(it.groupValues[2])}]'" },
         replacing(SSID_PLAIN) { maskSsid(it) },
         replacing(SERIAL) { "${it.groupValues[1]}[serial]" },
         replacing(IMEI) { "${it.groupValues[1]}[imei]" },
@@ -56,9 +61,15 @@ class Redactor(private val salt: ByteArray = SecureRandom().generateSeed(SALT_SI
         val LOCATION_DUMP = Regex("""\bLocation\[[^\]]*\]""")
         val COORDINATES = Regex("""(?<![\d.])-?\d{1,3}\.\d{4,}\s*,\s*-?\d{1,3}\.\d{4,}(?![\d.])""")
         val COORDINATE_FIELD = Regex("""(\b(?:lat|latitude|lon|lng|long|longitude)\s*[=:]\s*)-?\d+(?:\.\d+)?""", OPTIONS)
-        val MAC = Regex("""(?<![0-9A-Fa-f:\-])[0-9A-Fa-f]{2}(?:[:\-][0-9A-Fa-f]{2}){5}(?![0-9A-Fa-f:\-])""")
-        val SSID_QUOTED = Regex("""(\bssid\b[=:]?\s*)"([^"]*)"""", OPTIONS)
-        val SSID_PLAIN = Regex("""(\bssid\s*[=:]\s*)([^,"\r\n}\]]+)""", OPTIONS)
+        const val MAC_TEXT = """(?<![0-9A-Fa-f]{2}[:\-])(?<![0-9A-Fa-f])[0-9A-Fa-f]{2}(?:[:\-][0-9A-Fa-f]{2}){5}(?![0-9A-Fa-f])(?![:\-][0-9A-Fa-f]{2})"""
+        val MAC = Regex(MAC_TEXT)
+        val MAC_DOTTED = Regex("""(?<![0-9A-Fa-f.])[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}(?![0-9A-Fa-f.])""")
+        val MAC_FIELD_BARE = Regex("""(\b\w*(?:bssid|mac|hwaddr)\w*["']?\s*[=:]\s*)([0-9A-Fa-f]{12})(?![0-9A-Fa-f])""", OPTIONS)
+        val NAME_QUOTED_BEFORE_MAC = Regex(""""([^"\r\n]{1,64})"(\s*[\[(]?\s*(?=$MAC_TEXT))""")
+        val NAME_BEFORE_MAC = Regex("""(?<![\w\]])([^\s"'()\[\]\\,;=]{1,64})(?=[(\[]$MAC_TEXT)""")
+        val SSID_QUOTED = Regex("""(\b\w*ssid\w*"?\s*[=:]?\s*)"([^"]*)"""", OPTIONS)
+        val SSID_SINGLE_QUOTED = Regex("""(\b\w*ssid\w*'?\s*[=:]?\s*)'([^'\r\n]*)'""", OPTIONS)
+        val SSID_PLAIN = Regex("""(\b\w*ssid\w*"?\s*[=:]\s*)([^,"'\r\n}\]]+?)(?=\s+\w+=|[,"'\r\n}\]]|$)""", OPTIONS)
         val SERIAL = Regex("""(serial(?:no|number|_number)?\]?\s*[=:]\s*\[?)[^\]\s,;"]+""", OPTIONS)
         val IMEI = Regex("""(\bimei\w*\]?\W{0,4})\d{14,16}""", OPTIONS)
         val PHONE_FIELD = Regex("""(\b(?:msisdn|phone\w*|line1number)\]?\s*[=:]\s*\[?)\+?\d[\d\s().\-]{5,}\d""", OPTIONS)
