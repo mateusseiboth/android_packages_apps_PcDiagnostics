@@ -7,8 +7,8 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 
 /**
- * Masks personal data in one line of text: accounts, emails, locations, Wi-Fi names, MAC addresses, serials,
- * IMEIs, phone numbers, public IP addresses and user names in home paths.
+ * Masks personal data in one line of text: accounts, emails, locations, Wi-Fi names, names of devices on the
+ * local network, MAC addresses, serials, IMEIs, phone numbers, public IP addresses and user names in home paths.
  * What is masked as a name or an address gets a short hash after it, salted per zip: the same access point
  * is recognizable inside one zip, and nothing can be looked up across zips.
  */
@@ -19,13 +19,23 @@ class Redactor(private val salt: ByteArray = SecureRandom().generateSeed(SALT_SI
         replacing(LOCATION_DUMP) { "[location]" },
         replacing(COORDINATES) { "[location]" },
         replacing(COORDINATE_FIELD) { "${it.groupValues[1]}[location]" },
-        replacing(NAME_QUOTED_BEFORE_MAC) { "\"[ssid-${hash(it.groupValues[1])}]\"${it.groupValues[2]}" },
-        replacing(NAME_BEFORE_MAC) { "[ssid-${hash(it.groupValues[1])}]" },
-        replacing(MAC) { "[mac-${hash(it.value.lowercase())}]" },
-        replacing(MAC_DOTTED) { "[mac-${hash(it.value.lowercase())}]" },
-        replacing(MAC_FIELD_BARE) { "${it.groupValues[1]}[mac-${hash(it.groupValues[2].lowercase())}]" },
-        replacing(SSID_QUOTED) { "${it.groupValues[1]}\"[ssid-${hash(it.groupValues[2])}]\"" },
-        replacing(SSID_SINGLE_QUOTED) { "${it.groupValues[1]}'[ssid-${hash(it.groupValues[2])}]'" },
+        replacing(SCAN_ID) { "${it.groupValues[1]}${ssidCode(it.groupValues[2])}:${macCode(it.groupValues[3])}" },
+        replacing(SCAN_ROW) { "${it.groupValues[1]}${ssidCode(it.groupValues[2])}" },
+        replacing(CONFIG_KEY) { "\"${ssidCode(it.groupValues[1])}\"" },
+        replacing(NAME_BEFORE_ID) { "\"${ssidCode(it.groupValues[1])}\"" },
+        replacing(DISPLAY_SUMMARY) { "${it.groupValues[1]}${ssidCode(it.groupValues[2])}" },
+        replacing(NAME_BEFORE_CAPABILITIES) { "${it.groupValues[1]}${ssidCode(it.groupValues[2])}" },
+        replacing(WIFI_ENTRY_TITLE) { "${it.groupValues[1]}${ssidCode(it.groupValues[2])}" },
+        replacing(ANQP_NAME) { "${it.groupValues[1]}${ssidCode(it.groupValues[2])}>" },
+        replacing(PASSPOINT_NAME) { "${it.groupValues[1]}${ssidCode(it.groupValues[2])}" },
+        replacing(MDNS_NAME) { "${it.groupValues[1]}[name-${hash(it.groupValues[2])}]" },
+        replacing(NAME_QUOTED_BEFORE_MAC) { "\"${ssidCode(it.groupValues[1])}\"${it.groupValues[2]}" },
+        replacing(NAME_BEFORE_MAC) { ssidCode(it.groupValues[1]) },
+        replacing(MAC) { macCode(it.value) },
+        replacing(MAC_DOTTED) { macCode(it.value) },
+        replacing(MAC_FIELD_BARE) { "${it.groupValues[1]}${macCode(it.groupValues[2])}" },
+        replacing(SSID_QUOTED) { "${it.groupValues[1]}\"${ssidCode(it.groupValues[2])}\"" },
+        replacing(SSID_SINGLE_QUOTED) { "${it.groupValues[1]}'${ssidCode(it.groupValues[2])}'" },
         replacing(SSID_PLAIN) { maskSsid(it) },
         replacing(SERIAL) { "${it.groupValues[1]}[serial]" },
         replacing(IMEI) { "${it.groupValues[1]}[imei]" },
@@ -41,8 +51,14 @@ class Redactor(private val salt: ByteArray = SecureRandom().generateSeed(SALT_SI
 
     private fun maskSsid(match: MatchResult): String {
         val name = match.groupValues[2].trim()
-        return name.takeUnless { it.startsWith("<") || it.isEmpty() }?.let { "${match.groupValues[1]}[ssid-${hash(it)}]" } ?: match.value
+        return name.takeUnless { it.isEmpty() || KEPT_SSID_VALUE.matches(it) }?.let { "${match.groupValues[1]}${ssidCode(it)}" } ?: match.value
     }
+
+    /** A name an earlier rule already turned into a code keeps that code. */
+    private fun ssidCode(name: String): String = name.takeIf { CODE.matches(it) } ?: "[ssid-${hash(name)}]"
+
+    /** Written as aa:bb:.., AA-BB-.., aabb.cc.. or aabbcc..: one access point, one code. */
+    private fun macCode(mac: String): String = "[mac-${hash(mac.lowercase().filter { it.isLetterOrDigit() })}]"
 
     private fun maskAddress(text: String): String = if (isKept(text)) text else "[ip]"
 
@@ -61,15 +77,37 @@ class Redactor(private val salt: ByteArray = SecureRandom().generateSeed(SALT_SI
         val LOCATION_DUMP = Regex("""\bLocation\[[^\]]*\]""")
         val COORDINATES = Regex("""(?<![\d.])-?\d{1,3}\.\d{4,}\s*,\s*-?\d{1,3}\.\d{4,}(?![\d.])""")
         val COORDINATE_FIELD = Regex("""(\b(?:lat|latitude|lon|lng|long|longitude)\s*[=:]\s*)-?\d+(?:\.\d+)?""", OPTIONS)
-        const val MAC_TEXT = """(?<![0-9A-Fa-f]{2}[:\-])(?<![0-9A-Fa-f])[0-9A-Fa-f]{2}(?:[:\-][0-9A-Fa-f]{2}){5}(?![0-9A-Fa-f])(?![:\-][0-9A-Fa-f]{2})"""
+        /** Six hex pairs that are not part of a longer run; a pair glued to a word (`Rede_AB:` + a MAC) is not. */
+        const val MAC_TEXT = """(?<!(?<![0-9A-Za-z_])[0-9A-Fa-f]{2}[:\-])(?<![0-9A-Fa-f])[0-9A-Fa-f]{2}(?:[:\-][0-9A-Fa-f]{2}){5}(?![0-9A-Fa-f])(?![:\-][0-9A-Fa-f]{2})"""
         val MAC = Regex(MAC_TEXT)
         val MAC_DOTTED = Regex("""(?<![0-9A-Fa-f.])[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}(?![0-9A-Fa-f.])""")
-        val MAC_FIELD_BARE = Regex("""(\b\w*(?:bssid|mac|hwaddr)\w*["']?\s*[=:]\s*)([0-9A-Fa-f]{12})(?![0-9A-Fa-f])""", OPTIONS)
+        val MAC_FIELD_BARE = Regex("""(\b(?:\w*(?:bssid|mac|addr)\w*|bs)["']?\s*[=:]\s*["']?)([0-9A-Fa-f]{12})(?![0-9A-Fa-f])""", OPTIONS)
+        /** `Networks filtered out due to ...: name:aa:bb:..(5GHz)-85 / name:aa:bb:.. / `, the selector's `SSID:BSSID` ids. */
+        val SCAN_ID = Regex("""((?:\bdue to [^:\r\n]{1,80}: | / ))((?:(?! / )[^\r\n]){1,64}?):([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5})(?=[(\s]|$)""")
+        /** A row of the scan results table: BSSID, frequency, RSSI, age, then the name padded before the flags. */
+        val SCAN_ROW = Regex("""^(\s*$MAC_TEXT\s+\d+\s+-?\d+(?:\([^)]*\))?\s+\S+ {4})(\S(?:[^\r\n]{0,62}?\S)?)(?=\s{2,}(?:\[|$)|\s*$)""")
+        /** A saved network's key, the name in quotes glued to its security: `"name"WPA_PSK`, `"name"wpa2-psk`. */
+        val CONFIG_KEY = Regex(""""([^"\r\n]{1,64})"(?=WPA|NONE|WEP|SAE|OWE|SUITE|WAPI|EAP|IEEE8021X|DPP|OSEN|PSK|FILS|PASSPOINT|wpa[23]|open|wep|owe|wapi|passpoint|dpp)""")
+        /** WifiScoreCard: `network update SIGNAL_POLL "name" ID: 1300128986`. */
+        val NAME_BEFORE_ID = Regex(""""([^"\r\n]{1,64})"(?= ID: -?\d)""")
+        /** Settings' internet row: `DisplayInfo(summary=name, iconResId=...)`. */
+        val DISPLAY_SUMMARY = Regex("""(\bDisplayInfo\(summary=)([^,)\r\n]+)(?=, iconResId)""")
+        val NAME_BEFORE_CAPABILITIES = Regex("""(\bfor )([^\r\n\[\]]{1,64})(?=\[\[(?:WPA|RSN|WEP|OWE|SAE|EAP|WAPI|ESS|IBSS|DPP|PSK|MFP))""")
+        val WIFI_ENTRY_TITLE = Regex("""(\[\w*WifiEntry]\[)([^\]\r\n]+)(?=])""")
+        val ANQP_NAME = Regex("""((?:$MAC_TEXT|\[mac-[0-9a-f]+]):<)([^<>\r\n]{1,64})>""")
+        val PASSPOINT_NAME = Regex("""(\bNo service provider found for )([^\r\n]*\S)""")
+        /** mDNS service names and cast friendly names: what people call their TV or speaker. */
+        val MDNS_NAME = Regex("""(\bName: (?=[^,\r\n]+, type: _)|\bresponse from service: (?=[^,\r\n]+, newInCache)|[\[,]\s?fn=)([^,\]\r\n]+)""")
         val NAME_QUOTED_BEFORE_MAC = Regex(""""([^"\r\n]{1,64})"(\s*[\[(]?\s*(?=$MAC_TEXT))""")
         val NAME_BEFORE_MAC = Regex("""(?<![\w\]])([^\s"'()\[\]\\,;=]{1,64})(?=[(\[]$MAC_TEXT)""")
-        val SSID_QUOTED = Regex("""(\b\w*ssid\w*"?\s*[=:]?\s*)"([^"]*)"""", OPTIONS)
-        val SSID_SINGLE_QUOTED = Regex("""(\b\w*ssid\w*'?\s*[=:]?\s*)'([^'\r\n]*)'""", OPTIONS)
-        val SSID_PLAIN = Regex("""(\b\w*ssid\w*"?\s*[=:]\s*)([^,"'\r\n}\]]+?)(?=\s+\w+=|[,"'\r\n}\]]|$)""", OPTIONS)
+        /** `ssid`, `SSID`, `mWifiSsid`, `ssid_str`, `HiddenSsid`; not `BSSID` (a MAC) nor `...SsidsInScanHistogram` (counters). */
+        const val SSID_KEY = """\b(?!\w*bssid)\w*ssid(?:_?str)?\b"""
+        val SSID_QUOTED = Regex("""($SSID_KEY"?\s*[=:]?\s*)"([^"]*)"""", OPTIONS)
+        val SSID_SINGLE_QUOTED = Regex("""($SSID_KEY'?\s*[=:]?\s*)'([^'\r\n]*)'""", OPTIONS)
+        val SSID_PLAIN = Regex("""($SSID_KEY"?\s*[=:]\s*)([^,"'\r\n}\]]+?)(?=\s+\w+=|[,"'\r\n}\]]|$)""", OPTIONS)
+        /** Not a name: `<unknown ssid>`, a code already put there, a flag or a count. */
+        val CODE = Regex("""\[[a-z]+-[0-9a-f]+]""")
+        val KEPT_SSID_VALUE = Regex("""<.*|\[[a-z]+(?:-[0-9a-f]+)?|\{.*|true|false|null|none|any|-?\d{1,4}""", OPTIONS)
         val SERIAL = Regex("""(serial(?:no|number|_number)?\]?\s*[=:]\s*\[?)[^\]\s,;"]+""", OPTIONS)
         val IMEI = Regex("""(\bimei\w*\]?\W{0,4})\d{14,16}""", OPTIONS)
         val PHONE_FIELD = Regex("""(\b(?:msisdn|phone\w*|line1number)\]?\s*[=:]\s*\[?)\+?\d[\d\s().\-]{5,}\d""", OPTIONS)
@@ -149,9 +187,10 @@ object PrivacyNote {
     val TEXT = """
         This zip was filtered to hide personal information.
 
-        Hidden: email addresses, account names, locations, Wi-Fi names, MAC addresses, serial numbers, IMEI,
-        phone numbers, public IP addresses and user names in file paths. A short code such as [mac-1a2b]
-        lets you tell two different devices or networks apart. The code only means something inside this zip.
+        Hidden: email addresses, account names, locations, Wi-Fi names, names of devices on the network,
+        MAC addresses, serial numbers, IMEI, phone numbers, public IP addresses and user names in file paths.
+        A short code such as [mac-1a2b] lets you tell two different devices or networks apart. The code only
+        means something inside this zip.
 
         The filter cannot catch everything. Apps can write personal data in forms it does not recognize.
         Look through the files before you share them.

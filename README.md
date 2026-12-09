@@ -127,7 +127,11 @@ The zip holds:
 With **Hide personal information** on, every file is filtered line by line (`Redactor`, so a big logcat never
 sits in memory) and the zip gets a `README-privacy.txt`. Masked: email addresses (`[email]`), account names in
 `Account {name=..., type=...}` (`[account]`), `Location[...]` dumps, coordinate pairs and `lat=`/`lon=` fields
-(`[location]`), Wi-Fi names (`[ssid-1a2b]`, also in RSSI and SIGNAL_POLL lines, next to a BSSID and in the "filtered out due to low signal strength" lists), every MAC-looking token (`[mac-1a2b]`), serial numbers
+(`[location]`), Wi-Fi names (`[ssid-1a2b]`: after an `ssid`/`SSID` key in any form, quoted or not, in saved network
+keys such as `"name"WPA_PSK`, in WifiScoreCard and RSSI lines, next to a BSSID, in the `name:BSSID` lists of the
+"Networks filtered out due to ..." lines, in the scan results table, in Wi-Fi picker entries and Passpoint lines),
+names of devices on the network from mDNS and cast records (`[name-1a2b]`), every MAC-looking token with `:`,
+`-`, `.` or no separator (`[mac-1a2b]`, the same code however it is written), serial numbers
 (`[serial]`), IMEI (`[imei]`), phone numbers (`[phone]`), public IPv4 and IPv6 addresses (`[ip]`; 10/8,
 172.16/12, 192.168/16, 127/8, link-local and unique local stay) and `/home/<name>` (`/home/[user]`). The
 code after a name is a hash salted per zip, so the same access point is recognizable inside one zip and
