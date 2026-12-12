@@ -120,6 +120,7 @@ The zip holds:
 | `pci.txt` | every `/sys/bus/pci/devices` entry: vendor, device, subsystem ids, class, bound driver |
 | `usb.txt` | every `/sys/bus/usb/devices` entry (devices and interfaces): ids, class, names, bound driver |
 | `network.txt` | `/sys/class/net/*` (operstate, address, driver), `/sys/class/rfkill/*` (type, name, state, soft, hard), and Wi-Fi and Bluetooth enabled and state from `WifiManager` and `BluetoothAdapter` |
+| `sound.txt` | `/proc/asound/cards` and `pcm`, the ELD (`eld#*`) and the codec pins (`codec#*`) of every sound card, and the display connectors in `/sys/class/drm` (status, enabled, dpms), to see why a monitor has no sound |
 | `dumpsys-wifi.txt`, `dumpsys-bluetooth.txt` | `dumpsys wifi`, `dumpsys bluetooth_manager` |
 | `build.txt` | fingerprint, display id, type, Android version, SDK, security patch, model, kernel version and `/proc/version` |
 | `boots/boot-1/` to `boots/boot-3/` | the logs the system keeps of the last three starts (`/metadata/pc-logs`, boot-1 is the current one): `kernel.txt` (the kernel's, from the start), `logcat.txt*`, and `pstore/` after a kernel panic; `boots.txt` instead when there are none to read |
