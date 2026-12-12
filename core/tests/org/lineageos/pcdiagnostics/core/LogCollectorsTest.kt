@@ -151,7 +151,7 @@ class LogCollectorsTest {
 
         assertEquals(
             listOf(
-                "logcat.txt", "kernel.txt", "getprop.txt", "modules.txt", "pci.txt", "usb.txt", "network.txt",
+                "logcat.txt", "kernel.txt", "getprop.txt", "modules.txt", "pci.txt", "usb.txt", "network.txt", "sound.txt",
                 "dumpsys-wifi.txt", "dumpsys-bluetooth.txt", "build.txt", "boots.txt",
             ),
             names,

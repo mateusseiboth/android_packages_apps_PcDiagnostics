@@ -40,6 +40,9 @@ class SysfsTable(private val attributes: List<String>, private val driverLink: S
         val NET = SysfsTable(listOf("operstate", "address"), driverLink = "device/driver")
 
         val RFKILL = SysfsTable(listOf("type", "name", "state", "soft", "hard"))
+
+        /** The display connectors: plugged or not, and whether the kernel drives them. */
+        val DRM = SysfsTable(listOf("status", "enabled", "dpms"))
     }
 }
 
@@ -71,6 +74,7 @@ object LogCollectors {
         buildTextPart("pci.txt") { SysfsTable.PCI.describe(File(sources.sysfs, "bus/pci/devices")) },
         buildTextPart("usb.txt") { SysfsTable.USB.describe(File(sources.sysfs, "bus/usb/devices")) },
         buildTextPart("network.txt") { buildNetworkReport(sources) },
+        buildTextPart("sound.txt") { buildSoundReport(sources) },
         buildCommandPart("dumpsys-wifi.txt", sources.runner, listOf("dumpsys", "wifi")),
         buildCommandPart("dumpsys-bluetooth.txt", sources.runner, listOf("dumpsys", "bluetooth_manager")),
         buildTextPart("build.txt") { formatFields(sources.readBuild() + ("/proc/version" to readProcVersion(sources))) },
@@ -86,6 +90,27 @@ object LogCollectors {
     private fun buildFilePart(fileName: String, file: File) = LogPart(fileName) { out -> file.inputStream().use { it.copyTo(out) } }
 
     private fun readProcVersion(sources: LogSources) = readOrExplain { File(sources.proc, "version").readText() }.trim()
+
+    /**
+     * The sound cards, what each display's sound gives (the ELD the kernel keeps for every HDMI and DisplayPort pin)
+     * and the pins of the HD Audio codecs, with the display connectors, to see why a monitor plays no sound.
+     */
+    private fun buildSoundReport(sources: LogSources) = formatSections(
+        listOf(
+            "cards" to { File(sources.proc, "asound/cards").readText() },
+            "pcm" to { File(sources.proc, "asound/pcm").readText() },
+            "eld" to { readSoundFiles(sources, "eld#") },
+            "codec" to { readSoundFiles(sources, "codec#") },
+            "connectors" to { SysfsTable.DRM.describe(File(sources.sysfs, "class/drm")) },
+        ),
+    )
+
+    private fun readSoundFiles(sources: LogSources, prefix: String): String =
+        File(sources.proc, "asound").listFiles { card -> card.name.startsWith("card") }.orEmpty()
+            .sortedBy { it.name }
+            .flatMap { card -> card.listFiles { file -> file.name.startsWith(prefix) }.orEmpty().sortedBy { it.name } }
+            .joinToString("") { file -> "${file.parentFile?.name}/${file.name}\n${readOrExplain { file.readText() }}\n" }
+            .ifEmpty { "(none)\n" }
 
     private fun buildNetworkReport(sources: LogSources) = formatSections(
         listOf(
