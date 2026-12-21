@@ -220,6 +220,7 @@ object PrivacyNote {
         means something inside this zip.
 
         The filter cannot catch everything. Apps can write personal data in forms it does not recognize.
-        Look through the files before you share them.
+        The crash dumps (tombstones.txt) and the traces of apps that stopped responding (anr/) name the apps
+        and the files they had open. Look through the files before you share them.
     """.trimIndent() + "\n"
 }

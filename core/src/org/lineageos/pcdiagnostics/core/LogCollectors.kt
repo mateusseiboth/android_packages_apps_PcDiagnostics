@@ -80,6 +80,8 @@ class SysfsTable(private val attributes: List<String>, private val driverLink: S
  * the app reads from Android (radios as WifiManager and BluetoothAdapter report them, build fields).
  * [bootLogs] is where the system keeps the logs of the last starts (a folder per start, boot-1 is this one).
  * [sleep] waits between the GPU load samples. [readContainerLogs] asks pc-containerd for the Linux containers' logs.
+ * [anrTraces] is where system_server writes the threads of an app that stopped responding (`/data/anr`), null
+ * when there is none to read.
  */
 class LogSources(
     val sysfs: File,
@@ -90,6 +92,7 @@ class LogSources(
     val bootLogs: File,
     val sleep: (millis: Long) -> Unit = Thread::sleep,
     val readContainerLogs: () -> List<ContainerLog> = { emptyList() },
+    val anrTraces: File? = null,
 )
 
 /** The end of a Linux container's sound and graphics install log (PcTerminal's `/var/log/pc-base-packages.log`). */
@@ -107,6 +110,18 @@ object LogCollectors {
     private const val NO_GPU_ERROR = "No error state collected"
     private const val MIB = 1024L * 1024
     private const val MAX_GPU_ERROR_BYTES = 8 * MIB
+    /** The ANR traces kept: the newest few, each cut at [MAX_ANR_BYTES], and no more than [MAX_ANR_TOTAL_BYTES] in all. */
+    private const val MAX_ANR_FILES = 5
+    private const val MAX_ANR_BYTES = 8 * MIB
+    private const val MAX_ANR_TOTAL_BYTES = 16 * MIB
+    /** What system_server names a finished ANR trace (`anr_2026-12-21-16-28-57-566`); `temp_anr_*` are left half written. */
+    private const val ANR_PREFIX = "anr_"
+    private const val MAX_TOMBSTONE_BYTES = 8 * MIB
+    /**
+     * The crash dumps (tombstones) the drop box keeps, as text: an app may open `/data/tombstones` only through a
+     * descriptor tombstoned hands it (system/sepolicy's app.te), but the drop box gives them to the system user.
+     */
+    private val TOMBSTONES = listOf("dumpsys", "dropbox", "--print", "SYSTEM_TOMBSTONE")
 
     /**
      * [withTrace] false (privacy mode) leaves out the perfetto trace and never runs perfetto: a binary trace holds
@@ -137,13 +152,14 @@ object LogCollectors {
         buildCommandPart("dumpsys-sensorservice.txt", sources.runner, listOf("dumpsys", "sensorservice")),
         buildCommandPart("dumpsys-window-displays.txt", sources.runner, listOf("dumpsys", "window", "displays")),
         buildCommandPart("dumpsys-input.txt", sources.runner, listOf("dumpsys", "input")),
+        buildCappedCommandPart("tombstones.txt", sources.runner, TOMBSTONES, MAX_TOMBSTONE_BYTES),
         buildTextPart("wakeup-sources.txt") { readWakeupSources(sources) },
         buildTextPart("rtc.txt") { buildRtcReport(sources) },
         buildTextPart("wakeup-reasons.txt") { buildWakeupReasonsReport(sources) },
         buildTextPart("build.txt") { formatFields(sources.readBuild() + ("/proc/version" to readProcVersion(sources))) },
     ) + listOfNotNull(trace?.let { LogPart("power-trace.pftrace") { out -> it.copyTo(out) } }) +
         buildGpuErrorParts(File(sources.sysfs, "class/drm")) + buildBootParts(sources.bootLogs) + buildAcpiParts(File(sources.bootLogs, ACPI)) +
-        buildContainerParts(sources)
+        buildContainerParts(sources) + buildAnrParts(sources.anrTraces)
 
     /**
      * Each Linux container's install log as `containers/<name>.txt`, to see why its sound and graphics did not
@@ -168,6 +184,19 @@ object LogCollectors {
 
     private fun hasGpuError(file: File): Boolean =
         runCatching { file.bufferedReader().use { it.readLine() } }.getOrNull()?.trim().let { !it.isNullOrEmpty() && it != NO_GPU_ERROR }
+
+    /**
+     * The newest ANR traces as `anr/anr_2026-12-21-16-28-57-566`: where each thread of the app stood when it stopped
+     * answering. At most [MAX_ANR_FILES], each cut at [MAX_ANR_BYTES], and older ones left out once the total
+     * reaches [MAX_ANR_TOTAL_BYTES]. None without ANRs or when the folder cannot be listed.
+     */
+    private fun buildAnrParts(folder: File?): List<LogPart> {
+        val traces = folder?.listFiles { file -> file.isFile && file.name.startsWith(ANR_PREFIX) }.orEmpty()
+            .sortedByDescending { it.lastModified() }.take(MAX_ANR_FILES)
+        val sizes = traces.map { minOf(it.length(), MAX_ANR_BYTES) }.runningReduce(Long::plus)
+        return traces.filterIndexed { i, _ -> i == 0 || sizes[i] <= MAX_ANR_TOTAL_BYTES }
+            .map { file -> LogPart("anr/${file.name}") { out -> copyAtMost(file, out, MAX_ANR_BYTES) } }
+    }
 
     /** The file's first [limit] bytes, and a line saying it was cut when there was more. */
     private fun copyAtMost(file: File, out: OutputStream, limit: Long) {
@@ -507,6 +536,14 @@ object LogCollectors {
 
     private fun buildTextPart(fileName: String, read: () -> String) = LogPart(fileName) { it.write(read().toByteArray()) }
 
+    /** The [command]'s output cut at [limit] bytes, with a line saying so when it was longer. */
+    private fun buildCappedCommandPart(fileName: String, runner: CommandRunner, command: List<String>, limit: Long) = LogPart(fileName) { out ->
+        val limited = LimitedStream(out, limit)
+        val worked = runCommand(runner, command, limited)
+        if (limited.isCut) out.write("\n# cut at ${limit / MIB} MiB\n".toByteArray())
+        if (!worked) throw CommandFailedException("no command printed anything")
+    }
+
     /** Runs the [commands] in turn until one prints something; the ones that did not are noted in the file. */
     private fun buildCommandPart(fileName: String, runner: CommandRunner, vararg commands: List<String>) = LogPart(fileName) { out ->
         val worked = commands.any { command -> runCommand(runner, command, out) }
@@ -531,6 +568,22 @@ internal fun formatSections(sections: List<Pair<String, () -> String>>) =
     sections.joinToString("\n") { (title, read) -> "[$title]\n${readOrExplain(read)}" }
 
 private fun readOrExplain(read: () -> String): String = runCatching(read).getOrElse { "Could not read: $it\n" }
+
+/** Passes on the first [limit] bytes and drops the rest; [isCut] says whether anything was dropped. */
+private class LimitedStream(out: OutputStream, private val limit: Long) : FilterOutputStream(out) {
+    private var written = 0L
+    var isCut = false
+        private set
+
+    override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+
+    override fun write(b: ByteArray, off: Int, len: Int) {
+        val kept = minOf(len.toLong(), limit - written).toInt().coerceAtLeast(0)
+        if (kept > 0) out.write(b, off, kept)
+        written += kept
+        if (kept < len) isCut = true
+    }
+}
 
 private class CountingStream(out: OutputStream) : FilterOutputStream(out) {
     var count = 0L

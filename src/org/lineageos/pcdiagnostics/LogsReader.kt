@@ -19,7 +19,10 @@ class LogsReader(context: Context) {
     private val bluetoothManager = context.getSystemService(BluetoothManager::class.java)
 
     fun buildSources() =
-        LogSources(File("/sys"), File("/proc"), ProcessCommandRunner, ::readRadios, ::readBuild, File(BOOT_LOGS), readContainerLogs = ::readContainerLogs)
+        LogSources(
+            File("/sys"), File("/proc"), ProcessCommandRunner, ::readRadios, ::readBuild, File(BOOT_LOGS),
+            readContainerLogs = ::readContainerLogs, anrTraces = File(ANR_TRACES),
+        )
 
     /**
      * The install logs of this user's Linux containers: `base_logs` of pc-containerd (PcTerminal's
@@ -65,6 +68,8 @@ class LogsReader(context: Context) {
 
     private companion object {
         const val BOOT_LOGS = "/metadata/pc-logs"
+        // system_server's ANR traces: system:system 0600 in a 0775 folder, which system_app may read (system/sepolicy).
+        const val ANR_TRACES = "/data/anr"
         const val CONTAINERD_SOCKET = "pc-containerd"
         const val CONTAINERD_TIMEOUT_MS = 10_000
 
