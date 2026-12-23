@@ -70,10 +70,16 @@ reading that changes nothing visible costs no frames (#351).
 - **Google certification** (Google apps edition only): shows the device ID (GSF) of the person using the PC and,
   when it is another user, the system's, each with a Copy button, a button that opens
   `https://www.google.com/android/uncertified` in the browser, and the steps to register the ID so the Play
-  Store accepts the PC. A **Reset Google data** button (with a confirmation) clears the data of Play services,
-  the Play Store and the Services Framework for the current user (`CLEAR_APP_USER_DATA`, a signature permission
-  this platform-signed app holds), asks Play services to check in again, and reads the ID every 5 s for up to two
-  minutes so the new one shows on the page. After an update it runs by itself once: `GoogleBootReceiver`
+  Store accepts the PC. The IDs are read when the page opens and again every 3 s for up to a minute while one is
+  missing; **Read again** starts that over. A row says "Reading the ID" while that runs, "Google has not given this
+  PC an ID yet" when Play services answered without one (no check-in yet), and "Could not read this ID" when it
+  did not answer; an ID read before stays on the page when a later read gets no answer. A **Reset Google data**
+  button (with a confirmation) clears the data of Play services, the Play Store and the Services Framework for the
+  current user (`CLEAR_APP_USER_DATA`, a signature permission this platform-signed app holds; user 10 on the
+  headless system user), asks Play services to check in again, and reads the ID every 3 s for up to two minutes. It
+  does not give a new ID: Play services keeps a copy of its check-in ID in `/data/misc_ce/<user>/checkin`, outside
+  its app data (vold makes that folder for gmscore only and sepolicy forbids every other domain), and restores the
+  same ID from it right after the clear, so the page says the ID stays the same. After an update it runs by itself once: `GoogleBootReceiver`
   (BOOT_COMPLETED, every user) schedules `GoogleBootJob`, which runs `GoogleUpdateGuard` for a user that finished
   setup. The guard keeps, per user, the build (fingerprint plus `ro.system.build.date.utc`, because the fingerprint
   is the same for every build) and a SHA-256 of the device ID, never the ID. On a boot of another build, if there is
@@ -82,7 +88,14 @@ reading that changes nothing visible costs no frames (#351).
   nothing is reset, the build stays as it was so the next boot looks again, and after 3 boots the guard gives up and
   only records. No record (fresh
   install, first setup, first update onto a build that has the guard) only records. Google exposes no certification
-  flag and no supported way to write an ID back, so the ID cannot be restored; the reset is the remedy. The IDs are read from Google's GServices provider (`android_id`, shown in hexadecimal),
+  flag and no supported way to write an ID back, so the ID cannot be restored; the reset is the remedy. The IDs are
+  read from the dump of Google's GServices provider (`dumpsys activity provider
+  com.google.android.gms/.gservices.provider.GservicesProvider`, parsed by `core/GservicesDump`): one block per user,
+  with `AndroidId: <hex>` (shown in decimal, the form Google's page takes) or `AndroidId not found.` before the first
+  check-in. Google's Play services prints the ID there only on userdebug and eng builds. The framework gives each
+  provider 2 s to answer, so a Play services that is not running or is busy prints nothing: the reader then starts
+  that user's provider (`acquireUnstableContentProviderClient`, the system user's through `createContextAsUser`),
+  holds it while it dumps again, and the page reads again a few seconds later. The IDs are
   kept only in memory, never logged, never added to the logs zip and never put in a URL. The page is hidden
   when `com.google.android.gms` is microG (it declares `org.microg.*` permissions or metadata) or when the Play
   Store or the Services Framework is missing.

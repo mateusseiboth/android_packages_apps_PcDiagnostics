@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.AlertDialog
@@ -53,6 +54,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.lineageos.pcdiagnostics.DiagnosticsViewModel
 import org.lineageos.pcdiagnostics.GoogleIds
 import org.lineageos.pcdiagnostics.GsfId
+import org.lineageos.pcdiagnostics.GsfState
 import org.lineageos.pcdiagnostics.R
 import org.lineageos.pcdiagnostics.ResetState
 
@@ -72,10 +74,12 @@ fun GoogleCertificationPage(viewModel: DiagnosticsViewModel, onOpen: (Intent) ->
     val bench = viewModel.googleCertification
     val ids by bench.ids.collectAsStateWithLifecycle()
     val reset by bench.reset.collectAsStateWithLifecycle()
+    val reading by bench.reading.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { bench.refresh() }
+    val actions = PageActions(onOpen, bench::refresh, bench::resetData)
     CardColumns(
         listOf<@Composable () -> Unit>(
-            { SurfaceGroup(buildRows(ids, onOpen, reset, bench::resetData)) },
+            { SurfaceGroup(buildRows(ids, reading, reset, actions)) },
             {
                 InformationGroup(
                     title = stringResource(R.string.google_cert_tutorial_title),
@@ -88,18 +92,33 @@ fun GoogleCertificationPage(viewModel: DiagnosticsViewModel, onOpen: (Intent) ->
     )
 }
 
-private fun buildRows(ids: GoogleIds?, onOpen: (Intent) -> Unit, reset: ResetState, onReset: () -> Unit): List<@Composable ColumnScope.() -> Unit> {
+/** What the page's buttons do: open Google's page, read the IDs again, reset Google's data. */
+private class PageActions(val onOpen: (Intent) -> Unit, val onRead: () -> Unit, val onReset: () -> Unit)
+
+private fun buildRows(ids: GoogleIds?, reading: Boolean, reset: ResetState, actions: PageActions): List<@Composable ColumnScope.() -> Unit> {
+    // Before the first read ends the row already shows, saying the ID is being read.
+    val own = ids?.own ?: GsfId.NO_ANSWER
     val idRows = listOfNotNull(
-        buildIdRow(R.string.google_cert_own_id, ids?.own),
-        buildIdRow(R.string.google_cert_system_id, ids?.system),
+        buildIdRow(R.string.google_cert_own_id, own, reading),
+        buildIdRow(R.string.google_cert_system_id, ids?.system, reading),
     )
-    return listOf<@Composable ColumnScope.() -> Unit>({ DescriptionRow() }) + idRows + listOf<@Composable ColumnScope.() -> Unit>({ OpenRow(onOpen) }, { ResetRow(reset, onReset) })
+    val canRead = !reading && reset != ResetState.RUNNING
+    return listOf<@Composable ColumnScope.() -> Unit>({ DescriptionRow() }) + idRows +
+        listOf<@Composable ColumnScope.() -> Unit>({ OpenRow(actions, canRead) }, { ResetRow(reset, actions.onReset) })
 }
 
-private fun buildIdRow(label: Int, id: GsfId?): (@Composable ColumnScope.() -> Unit)? {
+private fun buildIdRow(label: Int, id: GsfId?, reading: Boolean): (@Composable ColumnScope.() -> Unit)? {
     id ?: return null
-    return { IdRow(label, id) }
+    return { IdRow(label, id, reading) }
 }
+
+/** What an ID row says when there is no ID to show: Google has none yet, it is being read, or it could not be read. */
+private val MISSING_ID_MESSAGES = mapOf(
+    (GsfState.NOT_ASSIGNED to false) to R.string.google_cert_not_assigned,
+    (GsfState.NOT_ASSIGNED to true) to R.string.google_cert_not_assigned,
+    (GsfState.NO_ANSWER to false) to R.string.google_cert_unreadable,
+    (GsfState.NO_ANSWER to true) to R.string.google_cert_reading,
+)
 
 @Composable
 private fun DescriptionRow() {
@@ -109,9 +128,9 @@ private fun DescriptionRow() {
     }
 }
 
-/** An ID in big even digits on a tonal block, with the button that copies it. */
+/** An ID in big even digits on a tonal block, with the button that copies it; without an ID, why there is none. */
 @Composable
-private fun IdRow(label: Int, id: GsfId) {
+private fun IdRow(label: Int, id: GsfId, reading: Boolean) {
     val context = LocalContext.current
     var copied by remember { mutableStateOf(false) }
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -122,15 +141,13 @@ private fun IdRow(label: Int, id: GsfId) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SelectionContainer(Modifier.weight(1f)) {
-                Text(
-                    id.value ?: stringResource(R.string.google_cert_unreadable),
-                    style = MaterialTheme.typography.titleLarge.tabular(),
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Medium,
-                )
+            MISSING_ID_MESSAGES[id.state to reading]?.let { message ->
+                Text(stringResource(message), Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
             }
             id.value?.let { value ->
+                SelectionContainer(Modifier.weight(1f)) {
+                    Text(value, style = MaterialTheme.typography.titleLarge.tabular(), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
+                }
                 FilledTonalButton(onClick = { copy(context, value).also { copied = true } }, contentPadding = ButtonDefaults.ButtonWithIconContentPadding) {
                     Icon(COPY_ICONS.getValue(copied), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                     Text(stringResource(R.string.google_cert_copied.takeIf { copied } ?: R.string.google_cert_copy), Modifier.padding(start = ButtonDefaults.IconSpacing))
@@ -143,11 +160,15 @@ private fun IdRow(label: Int, id: GsfId) {
 private val COPY_ICONS = mapOf(false to Icons.Outlined.ContentCopy, true to Icons.Outlined.Check)
 
 @Composable
-private fun OpenRow(onOpen: (Intent) -> Unit) {
-    Row(Modifier.padding(16.dp)) {
-        Button(onClick = { onOpen(Intent(Intent.ACTION_VIEW, REGISTRATION_PAGE)) }, contentPadding = ButtonDefaults.ButtonWithIconContentPadding) {
+private fun OpenRow(actions: PageActions, canRead: Boolean) {
+    Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Button(onClick = { actions.onOpen(Intent(Intent.ACTION_VIEW, REGISTRATION_PAGE)) }, contentPadding = ButtonDefaults.ButtonWithIconContentPadding) {
             Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
             Text(stringResource(R.string.google_cert_open), Modifier.padding(start = ButtonDefaults.IconSpacing))
+        }
+        FilledTonalButton(onClick = actions.onRead, enabled = canRead, contentPadding = ButtonDefaults.ButtonWithIconContentPadding) {
+            Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+            Text(stringResource(R.string.google_cert_read_again), Modifier.padding(start = ButtonDefaults.IconSpacing))
         }
     }
 }
