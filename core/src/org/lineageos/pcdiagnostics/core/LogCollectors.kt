@@ -316,6 +316,13 @@ object LogCollectors {
         "device/tile0/gt0/freq0/act_freq",
     )
     private val CONNECTOR_FILES = listOf("status", "enabled", "modes")
+    private const val EDID_LINE_BYTES = 16
+    private val EDID_SERIAL = 12..15
+    private val EDID_DESCRIPTORS = listOf(54, 72, 90, 108)
+    private const val EDID_DESCRIPTOR_SIZE = 18
+    private const val EDID_DESCRIPTOR_TEXT = 5
+    private const val EDID_SERIAL_TAG: Byte = -1
+    private const val ZERO: Byte = 0
     private val DRM_CARD = Regex("card[0-9]+")
     private val DRM_CONNECTOR = Regex("card[0-9]+-.+")
     private val CPU = Regex("cpu[0-9]+")
@@ -350,6 +357,7 @@ object LogCollectors {
             "gpu_busy_percent" to { SysfsTable.GPU_BUSY.describe(File(sources.sysfs, "class/drm")) { DRM_CARD.matches(it) } },
             "gpu_clocks" to { describeFiles(File(sources.sysfs, "class/drm"), GPU_CLOCK_FILES) { DRM_CARD.matches(it) } },
             "drm_modes" to { describeFiles(File(sources.sysfs, "class/drm"), CONNECTOR_FILES) { DRM_CONNECTOR.matches(it) } },
+            "drm_edid" to { describeEdids(File(sources.sysfs, "class/drm")) },
             "drm_current_mode" to { readDriStates(File(sources.sysfs, "kernel/debug/dri")) },
             "dumpsys cpuinfo" to { runToText(sources.runner, listOf("dumpsys", "cpuinfo")) },
             // The trace records in the background while top takes its two samples, so the report stays short.
@@ -387,6 +395,33 @@ object LogCollectors {
         val lines = entries.flatMap { entry -> files.mapNotNull { name -> readJoined(File(entry, name))?.let { "${entry.name}/$name: $it" } } }
         return lines.joinToString("") { "$it\n" }.ifEmpty { NONE }
     }
+
+    /**
+     * The EDID of each connector with a monitor, in hex, 16 bytes a line. It shows the modes the monitor offers, so a
+     * mode missing from `drm_modes` can be told apart from one the driver refused (#533). The monitor's serial number
+     * is zeroed (so the base block's checksum no longer matches).
+     */
+    private fun describeEdids(drm: File): String {
+        val connectors = drm.listFiles()?.filter { DRM_CONNECTOR.matches(it.name) }?.sortedBy { it.name } ?: throw FileNotFoundException("${drm.path} cannot be listed")
+        return connectors.mapNotNull { connector ->
+            runCatching { File(connector, "edid").readBytes() }.getOrNull()?.takeIf { it.isNotEmpty() }?.let(::withoutSerial)?.let { edid ->
+                "${connector.name}/edid: ${edid.size} bytes\n" + edid.toList().chunked(EDID_LINE_BYTES).joinToString("") { line ->
+                    line.joinToString(" ", postfix = "\n") { "%02x".format(it) }
+                }
+            }
+        }.joinToString("").ifEmpty { NONE }
+    }
+
+    /** [edid] with the serial number of its base block and its serial number descriptor zeroed. */
+    private fun withoutSerial(edid: ByteArray): ByteArray = edid.copyOf().also { copy ->
+        EDID_SERIAL.filter { it < copy.size }.forEach { copy[it] = 0 }
+        EDID_DESCRIPTORS.filter { it + EDID_DESCRIPTOR_SIZE <= copy.size && isSerialDescriptor(copy, it) }
+            .forEach { start -> (start + EDID_DESCRIPTOR_TEXT until start + EDID_DESCRIPTOR_SIZE).forEach { copy[it] = 0 } }
+    }
+
+    // A display descriptor starts with three zero bytes, then its tag: 0xff is the serial number as text.
+    private fun isSerialDescriptor(edid: ByteArray, start: Int): Boolean =
+        edid[start] == ZERO && edid[start + 1] == ZERO && edid[start + 2] == ZERO && edid[start + 3] == EDID_SERIAL_TAG
 
     /** A driver's devices when the driver is loaded; `(none)` on a PC without it. */
     private fun describeIfPresent(table: SysfsTable, folder: File, isListed: (String) -> Boolean): String =
