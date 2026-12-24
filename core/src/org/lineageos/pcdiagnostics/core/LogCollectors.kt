@@ -80,8 +80,6 @@ class SysfsTable(private val attributes: List<String>, private val driverLink: S
  * the app reads from Android (radios as WifiManager and BluetoothAdapter report them, build fields).
  * [bootLogs] is where the system keeps the logs of the last starts (a folder per start, boot-1 is this one).
  * [sleep] waits between the GPU load samples. [readContainerLogs] asks pc-containerd for the Linux containers' logs.
- * [anrTraces] is where system_server writes the threads of an app that stopped responding (`/data/anr`), null
- * when there is none to read.
  */
 class LogSources(
     val sysfs: File,
@@ -92,7 +90,6 @@ class LogSources(
     val bootLogs: File,
     val sleep: (millis: Long) -> Unit = Thread::sleep,
     val readContainerLogs: () -> List<ContainerLog> = { emptyList() },
-    val anrTraces: File? = null,
 )
 
 /** The end of a Linux container's sound and graphics install log (PcTerminal's `/var/log/pc-base-packages.log`). */
@@ -110,12 +107,19 @@ object LogCollectors {
     private const val NO_GPU_ERROR = "No error state collected"
     private const val MIB = 1024L * 1024
     private const val MAX_GPU_ERROR_BYTES = 8 * MIB
-    /** The ANR traces kept: the newest few, each cut at [MAX_ANR_BYTES], and no more than [MAX_ANR_TOTAL_BYTES] in all. */
+    /**
+     * The ANR reports kept: the newest few, each cut at [MAX_ANR_BYTES] (15 MiB in all). The drop box already keeps
+     * each one under 192 KiB unless `max_error_bytes_<tag>` says otherwise.
+     */
     private const val MAX_ANR_FILES = 5
-    private const val MAX_ANR_BYTES = 8 * MIB
-    private const val MAX_ANR_TOTAL_BYTES = 16 * MIB
-    /** What system_server names a finished ANR trace (`anr_2026-12-21-16-28-57-566`); `temp_anr_*` are left half written. */
-    private const val ANR_PREFIX = "anr_"
+    private const val MAX_ANR_BYTES = 3 * MIB
+    /** Every drop box entry, oldest first, a line each: `2026-12-22 23:51:58 data_app_anr (compressed text, 61234 bytes)`. */
+    private val DROPBOX_ENTRIES = listOf("dumpsys", "dropbox")
+    /**
+     * An app that stopped responding (`data_app_anr`, `system_app_anr`): date, time and tag. Taken as printed, since
+     * the dump prints the digits the system locale uses, and matched back the same way.
+     */
+    private val ANR_ENTRY = Regex("""^(\S+) (\S+) (\w+_anr) \(""", RegexOption.MULTILINE)
     private const val MAX_TOMBSTONE_BYTES = 8 * MIB
     /**
      * The crash dumps (tombstones) the drop box keeps, as text: an app may open `/data/tombstones` only through a
@@ -159,7 +163,7 @@ object LogCollectors {
         buildTextPart("build.txt") { formatFields(sources.readBuild() + ("/proc/version" to readProcVersion(sources))) },
     ) + listOfNotNull(trace?.let { LogPart("power-trace.pftrace") { out -> it.copyTo(out) } }) +
         buildGpuErrorParts(File(sources.sysfs, "class/drm")) + buildBootParts(sources.bootLogs) + buildAcpiParts(File(sources.bootLogs, ACPI)) +
-        buildContainerParts(sources) + buildAnrParts(sources.anrTraces)
+        buildContainerParts(sources) + buildAnrParts(sources.runner)
 
     /**
      * Each Linux container's install log as `containers/<name>.txt`, to see why its sound and graphics did not
@@ -186,16 +190,19 @@ object LogCollectors {
         runCatching { file.bufferedReader().use { it.readLine() } }.getOrNull()?.trim().let { !it.isNullOrEmpty() && it != NO_GPU_ERROR }
 
     /**
-     * The newest ANR traces as `anr/anr_2026-12-21-16-28-57-566`: where each thread of the app stood when it stopped
-     * answering. At most [MAX_ANR_FILES], each cut at [MAX_ANR_BYTES], and older ones left out once the total
-     * reaches [MAX_ANR_TOTAL_BYTES]. None without ANRs or when the folder cannot be listed.
+     * The newest ANR reports as `anr/data_app_anr_2026-12-22-23-51-58.txt`: the app, the reason and, below the
+     * `Data File: /data/anr/anr_*` line, where each of its threads stood when it stopped answering. Read through the
+     * drop box: the traces in `/data/anr` are `system:system` 0600, and the app runs as the system uid of the person's
+     * user (1001000 for user 10), not as uid 1000. At most [MAX_ANR_FILES], each cut at [MAX_ANR_BYTES]; two reports of
+     * the same tag in the same second share a file. None without ANRs or when the drop box cannot be listed.
      */
-    private fun buildAnrParts(folder: File?): List<LogPart> {
-        val traces = folder?.listFiles { file -> file.isFile && file.name.startsWith(ANR_PREFIX) }.orEmpty()
-            .sortedByDescending { it.lastModified() }.take(MAX_ANR_FILES)
-        val sizes = traces.map { minOf(it.length(), MAX_ANR_BYTES) }.runningReduce(Long::plus)
-        return traces.filterIndexed { i, _ -> i == 0 || sizes[i] <= MAX_ANR_TOTAL_BYTES }
-            .map { file -> LogPart("anr/${file.name}") { out -> copyAtMost(file, out, MAX_ANR_BYTES) } }
+    private fun buildAnrParts(runner: CommandRunner): List<LogPart> {
+        val list = runCatching { runToText(runner, DROPBOX_ENTRIES) }.getOrDefault("")
+        return ANR_ENTRY.findAll(list).map { it.destructured.toList() }.distinct().toList().takeLast(MAX_ANR_FILES)
+            .map { (date, time, tag) ->
+                val name = "anr/${tag}_$date-${time.replace(':', '-')}.txt"
+                buildCappedCommandPart(name, runner, listOf("dumpsys", "dropbox", "--print", date, time, tag), MAX_ANR_BYTES)
+            }
     }
 
     /** The file's first [limit] bytes, and a line saying it was cut when there was more. */
