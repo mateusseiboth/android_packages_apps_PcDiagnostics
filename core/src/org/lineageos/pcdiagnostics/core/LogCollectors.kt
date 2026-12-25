@@ -239,7 +239,9 @@ object LogCollectors {
 
     /**
      * The sound cards, what each display's sound gives (the ELD the kernel keeps for every HDMI and DisplayPort pin)
-     * and the pins of the HD Audio codecs, with the display connectors, to see why a monitor plays no sound.
+     * and the pins of the HD Audio codecs, with the display connectors, to see why a monitor plays no sound. The
+     * interrupt counts tell a headphone jack whose codec never raises its interrupt (#564: an RT5650 whose jack stays
+     * out) from one whose interrupt comes and is misread.
      */
     private fun buildSoundReport(sources: LogSources) = formatSections(
         listOf(
@@ -248,6 +250,7 @@ object LogCollectors {
             "eld" to { readSoundFiles(sources, "eld#") },
             "codec" to { readSoundFiles(sources, "codec#") },
             "connectors" to { SysfsTable.DRM.describe(File(sources.sysfs, "class/drm")) },
+            "interrupts" to { File(sources.proc, "interrupts").readText() },
         ),
     )
 
