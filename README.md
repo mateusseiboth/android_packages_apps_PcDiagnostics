@@ -141,6 +141,15 @@ Works without a network, so it is the way to report a Wi-Fi that does not work:
    goes through a filter (see below).
 6. Wait for "Logs saved.", then attach the zip to the bug report.
 
+**Without looking at the screen** (#540, for example when a screen reader stopped speaking): press
+**Ctrl+Alt+Shift+L** anywhere. A short beep says it started; a rising double beep says the zip is saved in
+**Download** as `lineage-pc-logs-<date>-<time>.zip` (a low buzz: it failed). The notification names the file. The
+privacy filter is on. The key gesture (`KEY_GESTURE_TYPE_PC_SAVE_LOGS`, frameworks/base `KeyGestureController`)
+starts `SaveLogsActivity`, which has no window, behind the signature permission `SAVE_LOGS`; it starts
+`LogSaveService` (foreground, `dataSync`), which writes the zip through MediaStore with the same `writeLogZip` as the
+page and plays the tones on the accessibility stream. The zip already holds the logs of the last three starts, so it
+also covers a problem from before a restart.
+
 The zip holds:
 
 | File | Content |

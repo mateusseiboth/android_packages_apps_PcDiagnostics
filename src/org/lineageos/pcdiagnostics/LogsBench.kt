@@ -6,6 +6,7 @@ import android.os.SystemProperties
 import android.util.Log
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.OutputStream
 import java.time.LocalDateTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +22,16 @@ import org.lineageos.pcdiagnostics.core.Redactor
 enum class LogSaveStatus { IDLE, SAVING, SAVED, FAILED }
 
 data class LogSaveState(val status: LogSaveStatus = LogSaveStatus.IDLE, val progress: LogProgress? = null)
+
+/**
+ * The logs zip into destination (left open): every part, through the privacy filter when hidePersonal. Shared by the
+ * logs page and the save shortcut (LogSaveService).
+ */
+fun writeLogZip(reader: LogsReader, destination: OutputStream, hidePersonal: Boolean, onProgress: (LogProgress) -> Unit) {
+    val redactor = Redactor().takeIf { hidePersonal }
+    val failed = LogBundle.write(LogCollectors.build(reader.buildSources(), withTrace = redactor == null), destination, onProgress, redactor)
+    Log.i("PcDiagnosticsLogs", "Logs saved; parts that failed: $failed")
+}
 
 /** The logs page's state: writes the logs zip into the file the person picked. */
 class LogsBench(private val application: Application, private val scope: CoroutineScope) {
@@ -66,9 +77,7 @@ class LogsBench(private val application: Application, private val scope: Corouti
 
     private fun writeZip(uri: Uri) {
         val destination = application.contentResolver.openOutputStream(uri, "wt") ?: throw FileNotFoundException(uri.toString())
-        val redactor = Redactor().takeIf { _hidePersonal.value }
-        val failed = destination.use { LogBundle.write(LogCollectors.build(reader.buildSources(), withTrace = redactor == null), it, ::onProgress, redactor) }
-        Log.i(TAG, "Logs saved; parts that failed: $failed")
+        destination.use { writeLogZip(reader, it, _hidePersonal.value, ::onProgress) }
     }
 
     private fun onProgress(progress: LogProgress) {

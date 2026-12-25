@@ -267,6 +267,10 @@
     <string name="logs_saving">Сохранение журналов: %1$d из %2$d</string>
     <string name="logs_saved">Журналы сохранены.</string>
     <string name="logs_failed">Не удалось сохранить журналы.</string>
+    <string name="logs_shortcut_channel">Сочетание клавиш для сохранения журналов</string>
+    <string name="logs_shortcut_title">Сохранение журналов</string>
+    <string name="logs_shortcut_saving">Журналы сохраняются.</string>
+    <string name="logs_shortcut_saved">Журналы сохранены в папке Download: %1$s.</string>
     <string name="page_google_cert">Сертификация Google</string>
     <string name="page_google_cert_subtitle">Регистрация этого ПК</string>
     <string name="google_cert_description">Если Play Маркет пишет, что устройство не сертифицировано, зарегистрируйте его идентификатор (GSF) в Google.</string>
