@@ -267,6 +267,10 @@
     <string name="logs_saving">正在保存日志：%1$d / %2$d</string>
     <string name="logs_saved">日志已保存。</string>
     <string name="logs_failed">无法保存日志。</string>
+    <string name="logs_shortcut_channel">保存日志快捷键</string>
+    <string name="logs_shortcut_title">正在保存日志</string>
+    <string name="logs_shortcut_saving">正在保存日志。</string>
+    <string name="logs_shortcut_saved">日志已保存到 Download，文件名为 %1$s，也已保存到已连接的 U 盘。</string>
     <string name="page_google_cert">Google 认证</string>
     <string name="page_google_cert_subtitle">注册此电脑</string>
     <string name="google_cert_description">如果 Play 商店提示此设备未获认证，请向 Google 注册其设备 ID (GSF)。</string>

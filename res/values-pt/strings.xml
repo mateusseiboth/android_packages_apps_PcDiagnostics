@@ -267,6 +267,10 @@
     <string name="logs_saving">Salvando logs: %1$d de %2$d</string>
     <string name="logs_saved">Logs salvos.</string>
     <string name="logs_failed">Não foi possível salvar os logs.</string>
+    <string name="logs_shortcut_channel">Atalho para salvar registros</string>
+    <string name="logs_shortcut_title">Salvando registros</string>
+    <string name="logs_shortcut_saving">Salvando os registros.</string>
+    <string name="logs_shortcut_saved">Registros salvos em Download como %1$s, também em qualquer pendrive conectado.</string>
     <string name="page_google_cert">Certificação do Google</string>
     <string name="page_google_cert_subtitle">Registre este PC</string>
     <string name="google_cert_description">Se a Play Store disser que este dispositivo não é certificado, registre o ID do dispositivo (GSF) no Google.</string>

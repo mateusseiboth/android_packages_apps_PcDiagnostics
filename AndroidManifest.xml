@@ -35,10 +35,18 @@
     <!-- After an update, the same page's reset runs by itself once if the device ID was lost, and says so. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The save logs shortcut (#540): LogSaveService writes the zip into Download in the foreground. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <!-- Settings (system uid) reads the About rows' summaries from HardwareSummaryProvider. -->
     <permission
         android:name="org.lineageos.pcdiagnostics.permission.READ_HARDWARE_SUMMARY"
+        android:protectionLevel="signature" />
+
+    <!-- Only the system (KeyGestureController, Ctrl+Alt+Shift+L) starts the save logs shortcut. -->
+    <permission
+        android:name="org.lineageos.pcdiagnostics.permission.SAVE_LOGS"
         android:protectionLevel="signature" />
 
     <!-- The drawer opens PcTaskManager when it is installed. -->
@@ -183,6 +191,25 @@
                 android:name="com.android.settings.summary_uri"
                 android:value="content://org.lineageos.pcdiagnostics.hardware/storage" />
         </activity-alias>
+
+        <!-- The save logs shortcut (#540): no window; it starts LogSaveService and closes. -->
+        <activity
+            android:name=".SaveLogsActivity"
+            android:exported="true"
+            android:permission="org.lineageos.pcdiagnostics.permission.SAVE_LOGS"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="org.lineageos.pcdiagnostics.action.SAVE_LOGS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <service
+            android:name=".LogSaveService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <receiver android:name=".GoogleBootReceiver" android:exported="false">
             <intent-filter>

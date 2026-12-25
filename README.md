@@ -141,6 +141,18 @@ Works without a network, so it is the way to report a Wi-Fi that does not work:
    goes through a filter (see below).
 6. Wait for "Logs saved.", then attach the zip to the bug report.
 
+**Without looking at the screen** (#540, for example when a screen reader stopped speaking): press
+**Ctrl+Alt+Shift+L** anywhere. A short beep says it started; a rising double beep says the zip is saved in
+**Download** as `lineage-pc-logs-<date>-<time>.zip`, and in Download of every USB drive plugged in (a low buzz: it
+failed). A drive takes the zip to another computer without the screen, also out of a virtual machine. The notification
+names the file. The
+privacy filter is on. The key gesture (`KEY_GESTURE_TYPE_PC_SAVE_LOGS`, frameworks/base `KeyGestureController`)
+starts `SaveLogsActivity`, which has no window, behind the signature permission `SAVE_LOGS`; it starts
+`LogSaveService` (foreground, `dataSync`), which writes the zip through MediaStore with the same `writeLogZip` as the
+page and plays the tones on the accessibility stream. Android does not ask for log access without a window, so the
+zip's top `logcat.txt` holds only Diagnostics' lines; the full logcat of this start and the two before is in
+`boots/boot-1/` to `boot-3/`, which covers a problem from before a restart too.
+
 The zip holds:
 
 | File | Content |
