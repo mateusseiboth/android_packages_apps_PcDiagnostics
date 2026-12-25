@@ -147,8 +147,9 @@ Works without a network, so it is the way to report a Wi-Fi that does not work:
 privacy filter is on. The key gesture (`KEY_GESTURE_TYPE_PC_SAVE_LOGS`, frameworks/base `KeyGestureController`)
 starts `SaveLogsActivity`, which has no window, behind the signature permission `SAVE_LOGS`; it starts
 `LogSaveService` (foreground, `dataSync`), which writes the zip through MediaStore with the same `writeLogZip` as the
-page and plays the tones on the accessibility stream. The zip already holds the logs of the last three starts, so it
-also covers a problem from before a restart.
+page and plays the tones on the accessibility stream. Android does not ask for log access without a window, so the
+zip's top `logcat.txt` holds only Diagnostics' lines; the full logcat of this start and the two before is in
+`boots/boot-1/` to `boot-3/`, which covers a problem from before a restart too.
 
 The zip holds:
 
