@@ -270,7 +270,7 @@
     <string name="logs_shortcut_channel">Сочетание клавиш для сохранения журналов</string>
     <string name="logs_shortcut_title">Сохранение журналов</string>
     <string name="logs_shortcut_saving">Журналы сохраняются.</string>
-    <string name="logs_shortcut_saved">Журналы сохранены в папке Download: %1$s.</string>
+    <string name="logs_shortcut_saved">Журналы сохранены в папке Download как %1$s, а также на подключённых USB-накопителях.</string>
     <string name="page_google_cert">Сертификация Google</string>
     <string name="page_google_cert_subtitle">Регистрация этого ПК</string>
     <string name="google_cert_description">Если Play Маркет пишет, что устройство не сертифицировано, зарегистрируйте его идентификатор (GSF) в Google.</string>

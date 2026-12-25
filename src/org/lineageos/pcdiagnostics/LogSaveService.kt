@@ -14,13 +14,14 @@ import android.os.Environment
 import android.os.IBinder
 import android.provider.MediaStore
 import android.util.Log
+import java.io.OutputStream
 import java.time.LocalDateTime
 import kotlin.concurrent.thread
 import org.lineageos.pcdiagnostics.core.LogBundle
 
 /**
- * Saves the logs zip into Download without looking at the screen (#540): for a person who relies on a screen reader
- * whose speech stopped. A short beep when it starts, a rising double beep when the zip is saved, a low buzz when it
+ * Saves the logs zip into Download, and onto any USB drive plugged in, without looking at the screen (#540): for a
+ * person who relies on a screen reader whose speech stopped. A short beep when it starts, a rising double beep when the zip is saved, a low buzz when it
  * failed; the notification then names the file. The privacy filter is on, as on the logs page by default.
  */
 class LogSaveService : Service() {
@@ -38,24 +39,37 @@ class LogSaveService : Service() {
         return START_NOT_STICKY
     }
 
-    /** A new file in Download (MediaStore), pending until the zip is complete. */
+    /**
+     * The zip in Download of the computer, then a copy in Download of each USB drive plugged in (MediaStore's other
+     * volumes): a drive can be taken to another computer without the screen, also out of a virtual machine.
+     */
     private fun save(): String {
         val name = LogBundle.buildFileName(LocalDateTime.now())
+        val saved = writeTo(MediaStore.VOLUME_EXTERNAL_PRIMARY, name) { writeLogZip(LogsReader(this), it, hidePersonal = true) { } }
+        MediaStore.getExternalVolumeNames(this).filter { it != MediaStore.VOLUME_EXTERNAL_PRIMARY }.forEach { volume ->
+            runCatching { writeTo(volume, name) { out -> contentResolver.openInputStream(saved)!!.use { it.copyTo(out) } } }
+                .onFailure { Log.w(TAG, "Could not copy the logs to $volume", it) }
+        }
+        return name
+    }
+
+    /** A new file in the volume's Download, pending until write finished, deleted when it failed. */
+    private fun writeTo(volume: String, name: String, write: (OutputStream) -> Unit): Uri {
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)
             put(MediaStore.Downloads.MIME_TYPE, ZIP_TYPE)
             put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
             put(MediaStore.Downloads.IS_PENDING, 1)
         }
-        val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("MediaStore refused $name")
+        val uri = contentResolver.insert(MediaStore.Downloads.getContentUri(volume), values) ?: error("MediaStore refused $name on $volume")
         try {
-            contentResolver.openOutputStream(uri, "w")!!.use { writeLogZip(LogsReader(this), it, hidePersonal = true) { } }
+            contentResolver.openOutputStream(uri, "w")!!.use(write)
         } catch (error: Exception) {
             contentResolver.delete(uri, null, null)
             throw error
         }
         publish(uri)
-        return name
+        return uri
     }
 
     private fun publish(uri: Uri) {

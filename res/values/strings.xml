@@ -270,7 +270,7 @@
     <string name="logs_shortcut_channel">Save logs shortcut</string>
     <string name="logs_shortcut_title">Saving logs</string>
     <string name="logs_shortcut_saving">Saving the logs.</string>
-    <string name="logs_shortcut_saved">Logs saved in Download as %1$s.</string>
+    <string name="logs_shortcut_saved">Logs saved in Download as %1$s, also on any USB drive plugged in.</string>
     <string name="page_google_cert">Google certification</string>
     <string name="page_google_cert_subtitle">Register this PC</string>
     <string name="google_cert_description">If the Play Store says this device is not certified, register its device ID (GSF) with Google.</string>
