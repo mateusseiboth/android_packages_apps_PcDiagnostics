@@ -54,7 +54,8 @@ reading that changes nothing visible costs no frames (#351).
   - Speakers: a test tone button per channel of the chosen output (left, right and every other channel
     of its widest channel mask). Test: a tone on each channel in turn; warns when the volume is off.
   - Microphone: record up to 10 s with a live level meter, then play the take back on the chosen output.
-    Test: records 2 s; fails when it cannot record, warns on silence, reports the loudest sound.
+    Test: records 2 s; fails when it cannot record, warns on silence, reports the loudest sound. A microphone that
+    gives no sound data for 3 s ends the recording (and the test fails), and Stop works at any time (#628).
 - **Camera**: the cameras from `CameraManager` (front, back, external for USB, with the largest size and
   its megapixels), kept up to date as USB cameras come and go, and a live preview of the chosen one.
   Test: frames arrive and the picture is not dark (a covered lens), judged from the preview's frames
