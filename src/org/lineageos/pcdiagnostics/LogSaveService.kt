@@ -14,6 +14,7 @@ import android.os.Environment
 import android.os.IBinder
 import android.provider.MediaStore
 import android.util.Log
+import java.io.FileOutputStream
 import java.io.OutputStream
 import java.time.LocalDateTime
 import kotlin.concurrent.thread
@@ -53,7 +54,12 @@ class LogSaveService : Service() {
         return name
     }
 
-    /** A new file in the volume's Download, pending until write finished, deleted when it failed. */
+    /**
+     * A new file in the volume's Download, pending until write finished, deleted when it failed. The data is synced to
+     * the drive before the file is published: the double beep tells the person the drive can be pulled out (out of a
+     * virtual machine, for example), and what the kernel still held in its cache would be lost with it (#540: logs on a
+     * FAT drive taken out of a virtual machine came back with old clusters after their first seconds).
+     */
     private fun writeTo(volume: String, name: String, write: (OutputStream) -> Unit): Uri {
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)
@@ -63,13 +69,25 @@ class LogSaveService : Service() {
         }
         val uri = contentResolver.insert(MediaStore.Downloads.getContentUri(volume), values) ?: error("MediaStore refused $name on $volume")
         try {
-            contentResolver.openOutputStream(uri, "w")!!.use(write)
+            contentResolver.openFileDescriptor(uri, "w")!!.use { file ->
+                val out = FileOutputStream(file.fileDescriptor)
+                write(out)
+                out.flush()
+                file.fileDescriptor.sync()
+            }
         } catch (error: Exception) {
             contentResolver.delete(uri, null, null)
             throw error
         }
         publish(uri)
+        syncName(uri)
         return uri
+    }
+
+    /** Publishing renames the file from its pending name: synced again so the drive also keeps the final name. */
+    private fun syncName(uri: Uri) {
+        runCatching { contentResolver.openFileDescriptor(uri, "r")!!.use { it.fileDescriptor.sync() } }
+            .onFailure { Log.w(TAG, "Could not sync $uri", it) }
     }
 
     private fun publish(uri: Uri) {
