@@ -156,6 +156,9 @@ object LogCollectors {
         buildCommandPart("dumpsys-sensorservice.txt", sources.runner, listOf("dumpsys", "sensorservice")),
         buildCommandPart("dumpsys-window-displays.txt", sources.runner, listOf("dumpsys", "window", "displays")),
         buildCommandPart("dumpsys-input.txt", sources.runner, listOf("dumpsys", "input")),
+        // Wallpaper colors and the theme overlays of each user, for colors lost after a restart (#554).
+        buildCommandPart("dumpsys-wallpaper.txt", sources.runner, listOf("dumpsys", "wallpaper")),
+        buildCommandPart("dumpsys-overlay.txt", sources.runner, listOf("dumpsys", "overlay")),
         buildCappedCommandPart("tombstones.txt", sources.runner, TOMBSTONES, MAX_TOMBSTONE_BYTES),
         buildTextPart("wakeup-sources.txt") { readWakeupSources(sources) },
         buildTextPart("rtc.txt") { buildRtcReport(sources) },
