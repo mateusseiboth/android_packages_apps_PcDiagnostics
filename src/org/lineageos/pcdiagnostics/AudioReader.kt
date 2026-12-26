@@ -12,6 +12,7 @@ import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -112,12 +113,25 @@ class AndroidSoundRecorder(private val device: AudioDeviceInfo?) : SoundRecorder
         }
     }
 
+    /*
+     * The reads do not block: a microphone whose PCM gives no frames (#628: the HAL opened a capture device the card
+     * does not have) kept a blocking read waiting forever, and neither Stop nor the test's cancel could end it.
+     * [isDone] is asked between polls, and after [NO_DATA_TIMEOUT_MILLIS] without a frame the recording ends with
+     * what it has, empty when nothing came.
+     */
     private fun readInto(record: AudioRecord, samples: ShortArray, isDone: () -> Boolean, onChunk: (ShortArray, Int) -> Unit): ShortArray? {
         val chunk = ShortArray(CHUNK_SAMPLES)
         var total = 0
+        var lastFrameAt = SystemClock.elapsedRealtime()
         while (total < samples.size && !isDone()) {
-            val read = record.read(chunk, 0, minOf(CHUNK_SAMPLES, samples.size - total))
-            if (read <= 0) return null
+            val read = record.read(chunk, 0, minOf(CHUNK_SAMPLES, samples.size - total), AudioRecord.READ_NON_BLOCKING)
+            if (read < 0) return null
+            if (read == 0) {
+                if (SystemClock.elapsedRealtime() - lastFrameAt > NO_DATA_TIMEOUT_MILLIS) break
+                Thread.sleep(POLL_MILLIS)
+                continue
+            }
+            lastFrameAt = SystemClock.elapsedRealtime()
             chunk.copyInto(samples, total, 0, read)
             onChunk(chunk, read)
             total += read
@@ -147,5 +161,10 @@ class AndroidSoundRecorder(private val device: AudioDeviceInfo?) : SoundRecorder
 
         /** 50 ms: the level meter moves this often. */
         private const val CHUNK_SAMPLES = SAMPLE_RATE / 20
+
+        /** How long a microphone may give no frames before the recording ends; a stream's first frames take well under this. */
+        private const val NO_DATA_TIMEOUT_MILLIS = 3_000L
+
+        private const val POLL_MILLIS = 10L
     }
 }
