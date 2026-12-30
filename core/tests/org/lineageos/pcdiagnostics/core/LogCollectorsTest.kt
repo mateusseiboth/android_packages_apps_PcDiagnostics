@@ -146,6 +146,36 @@ class LogCollectorsTest {
     }
 
     @Test
+    fun `the power report has each policy's frequencies, boost and the cpuinfo MHz summary`() {
+        val sysfs = FakeTree()
+        val policy = "devices/system/cpu/cpufreq/policy0"
+        sysfs.writeFile("$policy/scaling_driver", "amd-pstate-epp\n")
+        sysfs.writeFile("$policy/cpuinfo_min_freq", "400000\n")
+        sysfs.writeFile("$policy/cpuinfo_max_freq", "4372000\n")
+        sysfs.writeFile("$policy/scaling_cur_freq", "1397000\n")
+        sysfs.writeFile("devices/system/cpu/cpufreq/boost", "1\n")
+        sysfs.writeFile("devices/system/cpu/amd_pstate/status", "active\n")
+        val proc = FakeTree()
+        proc.writeFile("cpuinfo", "processor\t: 0\ncpu MHz\t\t: 1397.000\n\nprocessor\t: 1\ncpu MHz\t\t: 4100.500\n")
+
+        val text = writeZip(buildSources(sysfs, proc)).getValue("power.txt")
+
+        assertTrue(text, text.contains("[cpufreq]\npolicy0 scaling_driver=amd-pstate-epp cpuinfo_min_freq=400000 cpuinfo_max_freq=4372000 scaling_cur_freq=1397000\n"))
+        assertTrue(text, text.contains("devices/system/cpu/cpufreq/boost: 1\n"))
+        assertTrue(text, text.contains("devices/system/cpu/amd_pstate/status: active\n"))
+        assertTrue(text, text.contains("[cpuinfo]\ncpu MHz: count=2 min=1397 avg=2749 max=4101\n"))
+    }
+
+    @Test
+    fun `without cpu MHz lines the cpuinfo section says none`() {
+        val proc = FakeTree().apply { writeFile("cpuinfo", "processor\t: 0\n") }
+
+        val text = writeZip(buildSources(proc = proc)).getValue("power.txt")
+
+        assertTrue(text, text.contains("[cpuinfo]\ncpu MHz: (none)\n"))
+    }
+
+    @Test
     fun `the zip has every collector, in order`() {
         val names = LogCollectors.build(buildSources()).map { it.fileName }
 

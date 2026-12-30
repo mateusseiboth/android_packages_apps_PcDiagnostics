@@ -6,6 +6,7 @@ import java.io.FileNotFoundException
 import java.io.FilterOutputStream
 import java.io.OutputStream
 import java.nio.file.Files
+import kotlin.math.roundToInt
 
 /**
  * One line per entry of a sysfs folder: its name, the [attributes] it has (`name=value`, quoted when the value
@@ -53,8 +54,12 @@ class SysfsTable(private val attributes: List<String>, private val driverLink: S
         /** Batteries and chargers: what the PC draws now (µW, µA, µV) and how full the battery is. */
         val POWER_SUPPLY = SysfsTable(listOf("type", "online", "status", "power_now", "current_now", "voltage_now", "energy_now", "capacity"))
 
+        /** Each cpufreq policy: driver, governor and EPP, the hardware's range, the limits set and the current frequency (kHz). */
         val CPUFREQ = SysfsTable(
-            listOf("scaling_driver", "scaling_governor", "energy_performance_preference", "scaling_min_freq", "scaling_max_freq"),
+            listOf(
+                "scaling_driver", "scaling_governor", "energy_performance_preference", "cpuinfo_min_freq", "cpuinfo_max_freq",
+                "scaling_min_freq", "scaling_max_freq", "scaling_cur_freq",
+            ),
         )
 
         /** Runtime PM of each PCI device, and whether its link may use ASPM L1. */
@@ -330,6 +335,7 @@ object LogCollectors {
         "devices/system/cpu/amd_pstate/status",
         "devices/system/cpu/intel_pstate/status",
         "devices/system/cpu/intel_pstate/no_turbo",
+        "devices/system/cpu/cpufreq/boost",
         "module/pcie_aspm/parameters/policy",
         "firmware/acpi/platform_profile",
         "power/mem_sleep",
@@ -379,6 +385,19 @@ object LogCollectors {
     /** The blocks of debugfs' dri/N/state that say which mode each CRTC drives and which connector it feeds. */
     private val DRI_STATE_BLOCKS = listOf("crtc[", "connector[")
 
+    /** A "cpu MHz" line of /proc/cpuinfo, one per CPU. */
+    private val CPU_MHZ = Regex("""^cpu MHz\s*:\s*([0-9.]+)""", RegexOption.MULTILINE)
+
+    /** The CPUs' "cpu MHz" in /proc/cpuinfo on one line: how many, the lowest, the average and the highest. */
+    private fun describeCpuMhz(cpuinfo: File): String {
+        val speeds = CPU_MHZ.findAll(cpuinfo.readText()).mapNotNull { it.groupValues[1].toDoubleOrNull() }.toList()
+        return formatFields(listOf("cpu MHz" to summarizeMhz(speeds)))
+    }
+
+    private fun summarizeMhz(speeds: List<Double>): String = speeds.takeIf { it.isNotEmpty() }?.let {
+        "count=${it.size} min=${it.minOf { mhz -> mhz }.roundToInt()} avg=${it.average().roundToInt()} max=${it.maxOf { mhz -> mhz }.roundToInt()}"
+    } ?: NONE.trim()
+
     private fun readValueOrNone(file: File): String = runCatching { file.readText().trim() }.getOrDefault(NONE.trim())
 
     /** The file's lines on one line, joined by " | "; null when it cannot be read or is empty. */
@@ -394,6 +413,7 @@ object LogCollectors {
         listOf(
             "power_supply" to { SysfsTable.POWER_SUPPLY.describe(File(sources.sysfs, "class/power_supply")) },
             "cpufreq" to { SysfsTable.CPUFREQ.describe(File(sources.sysfs, "devices/system/cpu/cpufreq")) { it.startsWith("policy") } },
+            "cpuinfo" to { describeCpuMhz(File(sources.proc, "cpuinfo")) },
             "files" to { formatFields(POWER_FILES.map { it to readValueOrNone(File(sources.sysfs, it)) }) },
             "cpuidle" to { describeCpuIdle(File(sources.sysfs, "devices/system/cpu")) },
             "suspend_stats" to { describeFolderFiles(File(sources.sysfs, "power/suspend_stats")) },
