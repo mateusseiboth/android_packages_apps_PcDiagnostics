@@ -159,7 +159,6 @@ object LogCollectors {
         buildCommandPart("dumpsys-bluetooth.txt", sources.runner, listOf("dumpsys", "bluetooth_manager")),
         buildCommandPart("dumpsys-alarm.txt", sources.runner, listOf("dumpsys", "alarm")),
         buildCommandPart("dumpsys-deviceidle.txt", sources.runner, listOf("dumpsys", "deviceidle")),
-        buildCommandPart("dumpsys-suspend.txt", sources.runner, listOf("dumpsys", "suspend_control_internal")),
         buildCommandPart("dumpsys-power.txt", sources.runner, listOf("dumpsys", "power")),
         buildTextPart("power.txt") { buildPowerReport(sources, trace) },
         buildCommandPart("dumpsys-surfaceflinger.txt", sources.runner, listOf("dumpsys", "SurfaceFlinger")),
