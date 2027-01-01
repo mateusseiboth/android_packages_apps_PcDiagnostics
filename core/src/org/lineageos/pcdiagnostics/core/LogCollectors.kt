@@ -623,7 +623,7 @@ object LogCollectors {
 
     /**
      * The kernel's addresses, policy rules and routing tables (Android keeps each network's routes in a table of its
-     * own and picks the table with the rules), then how Android and netd see the networks: the default network, the
+     * own and picks the table with the rules), then how Android sees the networks: the default network, the
      * requests and the interfaces of each network (#442: a link with an address but no default route).
      */
     private val CONNECTIVITY_COMMANDS = listOf(
@@ -634,7 +634,7 @@ object LogCollectors {
         listOf("ip", "-6", "route", "show", "table", "all"),
         // --short leaves out the event logs, which make up most of the full dumps.
         listOf("dumpsys", "connectivity", "--short"),
-        listOf("dumpsys", "netd", "--short"),
+        // No dumpsys netd: only system_server, dumpstate and the network stack may reach netd (system/sepolicy netd.te).
     )
 
     private fun buildConnectivityReport(sources: LogSources) =
