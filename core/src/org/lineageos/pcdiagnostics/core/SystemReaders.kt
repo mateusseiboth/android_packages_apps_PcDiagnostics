@@ -1,5 +1,8 @@
 package org.lineageos.pcdiagnostics.core
 
+import java.util.Locale
+import kotlin.math.pow
+
 internal val WHITESPACE = Regex("\\s+")
 
 /** "key: value" lines, as in /proc/meminfo and /proc/cpuinfo. */
@@ -69,9 +72,11 @@ object CpuSpeed {
     }
 }
 
-/** Memory in use is what the kernel cannot hand out right away: total minus available. */
-data class MemorySummary(val totalBytes: Long, val availableBytes: Long) {
-    val usedBytes get() = totalBytes - availableBytes
+/**
+ * Memory as PcTaskManager shows it (core/MemInfo.kt, memory()): in use is total minus free, buffers, cached and
+ * reclaimable slab, so both apps give the same number. [availableBytes] (MemAvailable) sizes the memory test.
+ */
+data class MemorySummary(val totalBytes: Long, val availableBytes: Long, val usedBytes: Long = 0) {
     val usedFraction get() = usedBytes.toFloat() / totalBytes.coerceAtLeast(1)
 
     /** The installed size as people know it: the kernel keeps part of it, so round up to whole GiB. */
@@ -82,9 +87,24 @@ data class MemorySummary(val totalBytes: Long, val availableBytes: Long) {
 
         fun parse(meminfo: String): MemorySummary {
             val fields = parseColonFields(meminfo).toMap()
-            val kilobytes = { key: String -> fields[key]?.split(WHITESPACE)?.first()?.toLongOrNull() ?: 0L }
-            return MemorySummary(kilobytes("MemTotal") * 1024, kilobytes("MemAvailable") * 1024)
+            val bytes = { key: String -> (fields[key]?.split(WHITESPACE)?.first()?.toLongOrNull() ?: 0L) * 1024 }
+            val total = bytes("MemTotal")
+            val cached = bytes("Buffers") + bytes("Cached") + bytes("SReclaimable")
+            return MemorySummary(total, bytes("MemAvailable"), (total - bytes("MemFree") - cached).coerceAtLeast(0))
         }
+    }
+}
+
+/** Memory sizes as PcTaskManager writes them (core/Formats.kt, formatMemory): binary units, one decimal. */
+object MemoryFormat {
+    private val UNITS = listOf("KB", "MB", "GB", "TB")
+    private const val STEP = 1024.0
+
+    fun formatBytes(bytes: Long, locale: Locale): String {
+        val kb = bytes / 1024
+        val exponent = (1..UNITS.lastIndex).lastOrNull { kb >= STEP.pow(it) } ?: 0
+        if (exponent == 0) return String.format(locale, "%d %s", kb, UNITS[0])
+        return String.format(locale, "%.1f %s", kb / STEP.pow(exponent), UNITS[exponent])
     }
 }
 

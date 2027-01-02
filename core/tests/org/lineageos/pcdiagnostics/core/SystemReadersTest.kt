@@ -1,5 +1,6 @@
 package org.lineageos.pcdiagnostics.core
 
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -17,12 +18,31 @@ class SystemReadersTest {
     }
 
     @Test
-    fun `memory used is total minus available`() {
-        val memory = MemorySummary.parse("MemTotal: 8000 kB\nMemFree: 1000 kB\nMemAvailable: 6000 kB\n")
+    fun `memory used is what the task manager shows`() {
+        // PcTaskManager (MemInfo.memory): total minus free, buffers, cached and reclaimable slab.
+        val memory = MemorySummary.parse(
+            "MemTotal: 8000 kB\nMemFree: 1000 kB\nMemAvailable: 6000 kB\nBuffers: 500 kB\nCached: 2500 kB\nSReclaimable: 1000 kB\n",
+        )
 
         assertEquals(8000L * 1024, memory.totalBytes)
-        assertEquals(2000L * 1024, memory.usedBytes)
-        assertEquals(0.25f, memory.usedFraction)
+        assertEquals(3000L * 1024, memory.usedBytes)
+        assertEquals(0.375f, memory.usedFraction)
+        assertEquals(6000L * 1024, memory.availableBytes)
+    }
+
+    @Test
+    fun `memory used never goes below zero`() {
+        val memory = MemorySummary.parse("MemTotal: 1000 kB\nMemFree: 800 kB\nCached: 400 kB\n")
+
+        assertEquals(0L, memory.usedBytes)
+    }
+
+    @Test
+    fun `memory sizes use binary units with one decimal, like the task manager`() {
+        // The report in #703: 8018900 kB is "7.6 GB" in the task manager, not "8.21 GB".
+        assertEquals("7.6 GB", MemoryFormat.formatBytes(8_018_900L * 1024, Locale.US))
+        assertEquals("512 KB", MemoryFormat.formatBytes(512L * 1024, Locale.US))
+        assertEquals("1,5 MB", MemoryFormat.formatBytes(1536L * 1024, Locale.forLanguageTag("pt-BR")))
     }
 
     @Test

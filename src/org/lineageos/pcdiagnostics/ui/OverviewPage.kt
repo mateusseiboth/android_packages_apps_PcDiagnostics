@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +42,7 @@ import org.lineageos.pcdiagnostics.core.ChartScale
 import org.lineageos.pcdiagnostics.core.GpuReading
 import org.lineageos.pcdiagnostics.core.GpuVendor
 import org.lineageos.pcdiagnostics.core.IdleShare
+import org.lineageos.pcdiagnostics.core.MemoryFormat
 
 /** The CPU charts' span: as many readings as fit in two minutes at the current refresh interval. */
 private const val CHART_MILLIS = 120_000L
@@ -64,8 +66,8 @@ fun OverviewPage(viewModel: DiagnosticsViewModel) {
                         title = stringResource(R.string.memory_title),
                         icon = Icons.Outlined.Memory,
                         accent = Accent.SECONDARY,
-                        usedBytes = readings.memory.usedBytes,
-                        totalBytes = readings.memory.totalBytes,
+                        usedText = formatMemory(readings.memory.usedBytes),
+                        totalText = formatMemory(readings.memory.totalBytes),
                         usedFraction = readings.memory.usedFraction,
                         suite = viewModel.suites.getValue(SuiteKind.MEMORY),
                         runLabel = stringResource(R.string.run_memory),
@@ -76,8 +78,8 @@ fun OverviewPage(viewModel: DiagnosticsViewModel) {
                         title = stringResource(R.string.storage_title),
                         icon = Icons.Outlined.Storage,
                         accent = Accent.TERTIARY,
-                        usedBytes = readings.storage.usedBytes,
-                        totalBytes = readings.storage.totalBytes,
+                        usedText = formatStorage(readings.storage.usedBytes),
+                        totalText = formatStorage(readings.storage.totalBytes),
                         usedFraction = readings.storage.usedFraction,
                         suite = viewModel.suites.getValue(SuiteKind.STORAGE),
                         runLabel = stringResource(R.string.run_storage),
@@ -100,10 +102,10 @@ private fun SummaryStats(readings: LiveReadings) {
             }
         }
         add { modifier ->
-            AmountStat(R.string.memory_title, readings.memory.usedBytes, readings.memory.totalBytes, readings.memory.usedFraction, Icons.Outlined.Memory, Accent.SECONDARY, colors.secondary, modifier)
+            AmountStat(R.string.memory_title, formatMemory(readings.memory.usedBytes), formatMemory(readings.memory.totalBytes), readings.memory.usedFraction, Icons.Outlined.Memory, Accent.SECONDARY, colors.secondary, modifier)
         }
         add { modifier ->
-            AmountStat(R.string.storage_title, readings.storage.usedBytes, readings.storage.totalBytes, readings.storage.usedFraction, Icons.Outlined.Storage, Accent.TERTIARY, colors.tertiary, modifier)
+            AmountStat(R.string.storage_title, formatStorage(readings.storage.usedBytes), formatStorage(readings.storage.totalBytes), readings.storage.usedFraction, Icons.Outlined.Storage, Accent.TERTIARY, colors.tertiary, modifier)
         }
         readings.battery?.let { battery ->
             add { modifier ->
@@ -121,16 +123,23 @@ private fun SummaryStats(readings: LiveReadings) {
     StatGrid(cards)
 }
 
+/** Memory in the units and rounding PcTaskManager uses, so both apps show the same numbers. */
 @Composable
-private fun AmountStat(label: Int, usedBytes: Long, totalBytes: Long, fraction: Float, icon: ImageVector, accent: Accent, color: Color, modifier: Modifier) {
-    val context = LocalContext.current
+private fun formatMemory(bytes: Long) = MemoryFormat.formatBytes(bytes, LocalConfiguration.current.locales[0])
+
+/** Storage as Settings shows it. */
+@Composable
+private fun formatStorage(bytes: Long) = Formatter.formatFileSize(LocalContext.current, bytes)
+
+@Composable
+private fun AmountStat(label: Int, usedText: String, totalText: String, fraction: Float, icon: ImageVector, accent: Accent, color: Color, modifier: Modifier) {
     StatCard(
         stringResource(label),
-        Formatter.formatFileSize(context, usedBytes),
+        usedText,
         icon,
         accent,
         modifier,
-        caption = stringResource(R.string.amount_total, Formatter.formatFileSize(context, totalBytes)),
+        caption = stringResource(R.string.amount_total, totalText),
     ) { UsagePill(fraction, color = color, height = 8.dp) }
 }
 
@@ -313,13 +322,12 @@ private fun AmountCard(
     title: String,
     icon: ImageVector,
     accent: Accent,
-    usedBytes: Long,
-    totalBytes: Long,
+    usedText: String,
+    totalText: String,
     usedFraction: Float,
     suite: SuiteController,
     runLabel: String,
 ) {
-    val context = LocalContext.current
     val color = accent.colors().strong
     InformationGroup(
         title = title,
@@ -329,12 +337,12 @@ private fun AmountCard(
             {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        stringResource(R.string.amount_used, Formatter.formatFileSize(context, usedBytes)),
+                        stringResource(R.string.amount_used, usedText),
                         style = MaterialTheme.typography.headlineSmall.tabular(),
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        stringResource(R.string.amount_total, Formatter.formatFileSize(context, totalBytes)),
+                        stringResource(R.string.amount_total, totalText),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
