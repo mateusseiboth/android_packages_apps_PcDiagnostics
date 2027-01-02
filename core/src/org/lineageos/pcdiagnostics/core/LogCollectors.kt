@@ -533,13 +533,25 @@ object LogCollectors {
     /** amdgpu's display feature and debug masks: PSR and replay can be turned off there. */
     private val AMDGPU_DC_PARAMETERS = listOf("module/amdgpu/parameters/dcfeaturemask", "module/amdgpu/parameters/dcdebugmask")
 
-    /** amdgpu's load (%), i915's and xe's time in their idle state (ms): the GPU's work, sample by sample. */
+    /**
+     * amdgpu's load (%), i915's and xe's time in their idle states (ms) and i915's real clock (MHz): the GPU's work,
+     * sample by sample. Ivy Bridge also counts the deeper RC6p and RC6pp states, where a sleeping GPU goes instead of
+     * RC6 (#800).
+     */
     private val GPU_LOAD_FILES = listOf(
         "device/gpu_busy_percent",
         "gt/gt0/rc6_residency_ms",
+        "gt/gt0/rc6p_residency_ms",
+        "gt/gt0/rc6pp_residency_ms",
         "power/rc6_residency_ms",
+        "power/rc6p_residency_ms",
+        "power/rc6pp_residency_ms",
+        "gt_act_freq_mhz",
         "device/tile0/gt0/gtidle/idle_residency_ms",
     )
+    private val SURFACE_FLINGER_DUMP = listOf("dumpsys", "SurfaceFlinger")
+    /** drm_hwcomposer's frame counters in the SurfaceFlinger dump, with the display and period each one is for. */
+    private val HWC_FRAME_LINE = Regex("""^\s*(- Display on:|Statistics since|Total frames count:|No stats yet)""")
     private const val GPU_LOAD_SAMPLES = 11
     private const val GPU_LOAD_INTERVAL_MILLIS = 1_000L
 
@@ -599,19 +611,28 @@ object LogCollectors {
     }.ifEmpty { NONE }
 
     /**
-     * The GPU load files every second for ten seconds, a line per sample (`+3 s: card1/device/gpu_busy_percent=2`).
-     * Without any, nothing is sampled and the save does not wait.
+     * The GPU load files every second for ten seconds, a line per sample (`+3 s: card1/device/gpu_busy_percent=2`),
+     * between drm_hwcomposer's frame counts before and after: frames drawn tell a busy GPU from a counter that is
+     * misread (#800). Without any load file, nothing is sampled and the save does not wait.
      */
     private fun sampleGpuLoad(sources: LogSources): String {
         val drm = File(sources.sysfs, "class/drm")
         val cards = drm.listFiles()?.filter { DRM_CARD.matches(it.name) }?.sortedBy { it.name } ?: throw FileNotFoundException("${drm.path} cannot be listed")
         val files = cards.flatMap { card -> GPU_LOAD_FILES.map { File(card, it) } }.filter { readJoined(it) != null }
         files.ifEmpty { return NONE }
-        return (0 until GPU_LOAD_SAMPLES).joinToString("") { index ->
+        val framesBefore = readHwcFrames(sources.runner)
+        val samples = (0 until GPU_LOAD_SAMPLES).joinToString("") { index ->
             index.takeIf { it > 0 }?.let { sources.sleep(GPU_LOAD_INTERVAL_MILLIS) }
             val values = files.joinToString(" ") { "${it.relativeTo(drm).path}=${readJoined(it) ?: NONE.trim()}" }
             "+${index * GPU_LOAD_INTERVAL_MILLIS / 1000} s: $values\n"
         }
+        return "hwc frames before:\n$framesBefore${samples}hwc frames after:\n${readHwcFrames(sources.runner)}"
+    }
+
+    /** drm_hwcomposer's "Total frames count" of each display, since the start and since the previous dump. */
+    private fun readHwcFrames(runner: CommandRunner): String = readOrExplain {
+        runToText(runner, SURFACE_FLINGER_DUMP).lineSequence().filter(HWC_FRAME_LINE::containsMatchIn)
+            .joinToString("") { "$it\n" }.ifEmpty { NONE }
     }
 
     private fun buildNetworkReport(sources: LogSources) = formatSections(

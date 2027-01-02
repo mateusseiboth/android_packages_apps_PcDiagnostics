@@ -20,6 +20,7 @@ import org.lineageos.pcdiagnostics.core.Temperature
 class SystemSource(private val dataDir: File) {
     private val cpuDir = Regex("cpu\\d+")
     private val gpuCard = Regex("card\\d+")
+    private val rc6Counters = listOf("rc6_residency_ms", "rc6p_residency_ms", "rc6pp_residency_ms")
 
     fun readCpuTimes(): CpuTimes? = readText("/proc/stat")?.let(CpuTimes::parse)
 
@@ -61,7 +62,7 @@ class SystemSource(private val dataDir: File) {
             base.copy(
                 freqMhz = readInt("$card/gt_act_freq_mhz") ?: readInt("$card/gt_cur_freq_mhz"),
                 maxFreqMhz = readInt("$card/gt_max_freq_mhz"),
-                idleResidencyMs = readLong("$card/gt/gt0/rc6_residency_ms") ?: readLong("$card/power/rc6_residency_ms"),
+                idleResidencyMs = readRc6Ms("$card/gt/gt0") ?: readRc6Ms("$card/power"),
             )
         },
         GpuDriver.XE to { device, _, base ->
@@ -98,6 +99,14 @@ class SystemSource(private val dataDir: File) {
         }
         return CpuIdleSample(micros, cpus.size, SystemClock.elapsedRealtime())
     }
+
+    /**
+     * i915's idle time in [folder]: RC6 plus the deeper RC6p and RC6pp, whichever exist. Ivy Bridge moves a sleeping GPU
+     * into RC6p, so its rc6 counter alone stays flat while the GPU sleeps (#800). gt/gt0 and the legacy power folder
+     * repeat the same counters, so only one folder is summed.
+     */
+    private fun readRc6Ms(folder: String): Long? =
+        rc6Counters.mapNotNull { readLong("$folder/$it") }.takeIf { it.isNotEmpty() }?.sum()
 
     private fun readInt(path: String): Int? = readText(path)?.trim()?.toIntOrNull()
 
