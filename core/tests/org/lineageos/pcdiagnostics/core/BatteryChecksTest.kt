@@ -71,6 +71,60 @@ class BatteryChecksTest {
         assertNull(battery.healthPercent)
     }
 
+    /** #703, Dell Inspiron N5110 with an old pack: the charge reads three times what it says it holds when full. */
+    private val overfullUevent = """
+        POWER_SUPPLY_TYPE=Battery
+        POWER_SUPPLY_STATUS=Full
+        POWER_SUPPLY_CURRENT_NOW=1000
+        POWER_SUPPLY_VOLTAGE_NOW=12348000
+        POWER_SUPPLY_CHARGE_FULL_DESIGN=1480000
+        POWER_SUPPLY_CHARGE_FULL=1480000
+        POWER_SUPPLY_CHARGE_NOW=4500000
+        POWER_SUPPLY_CAPACITY=304
+    """.trimIndent()
+
+    @Test
+    fun `the level never goes past 100 percent`() {
+        assertEquals(100.0, BatteryInfo.parse(overfullUevent)!!.levelPercent, 0.0)
+    }
+
+    @Test
+    fun `a battery whose charge is past its full figure has no health, size or time left`() {
+        val battery = BatteryInfo.parse(overfullUevent)!!
+
+        assertNull(battery.healthPercent)
+        assertNull(battery.designCapacityMah)
+        assertNull(battery.minutesLeft)
+    }
+
+    @Test
+    fun `the level is the kernel capacity when the charge ratio disagrees`() {
+        val battery = BatteryInfo.parse(chargeUevent.replace("POWER_SUPPLY_CAPACITY=50", "POWER_SUPPLY_CAPACITY=47"))!!
+
+        assertEquals(47.0, battery.levelPercent, 0.0)
+    }
+
+    @Test
+    fun `the charge ratio adds decimals to the kernel capacity`() {
+        val battery = BatteryInfo.parse(chargeUevent.replace("POWER_SUPPLY_CHARGE_NOW=1800000", "POWER_SUPPLY_CHARGE_NOW=1818000"))!!
+
+        assertEquals(50.5, battery.levelPercent, 0.001)
+    }
+
+    @Test
+    fun `without a kernel capacity the charge ratio is clamped`() {
+        val battery = BatteryInfo.parse(energyUevent.replace("POWER_SUPPLY_ENERGY_NOW=25650000", "POWER_SUPPLY_ENERGY_NOW=60000000"))!!
+
+        assertEquals(100.0, battery.levelPercent, 0.0)
+    }
+
+    @Test
+    fun `health above 100 percent is kept for a pack that holds more than its design`() {
+        val battery = BatteryInfo.parse(chargeUevent.replace("POWER_SUPPLY_CHARGE_FULL=3600000", "POWER_SUPPLY_CHARGE_FULL=4200000"))!!
+
+        assertEquals(105, battery.healthPercent)
+    }
+
     private fun battery(status: BatteryStatus, level: Double) = BatteryInfo(status, level, null, null, null, null, null)
 
     private fun rateTest(kind: RateKind, vararg readings: BatteryInfo?): BatteryRateTest {

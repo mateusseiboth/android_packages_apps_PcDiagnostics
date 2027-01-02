@@ -57,14 +57,18 @@ data class BatteryInfo(
             val now = number(units.nowKey)
             val rate = number(units.rateKey)?.let(Math::abs)?.takeIf { it > 0 }
             val status = STATUSES[fields["POWER_SUPPLY_STATUS"]] ?: BatteryStatus.UNKNOWN
+            // Some old packs report a charge far past their full figure (304% on a Dell Inspiron N5110, #703):
+            // their full and design numbers are wrong, so health, size and time left are not shown.
+            val trusted = !isPastFull(now, full)
+            val design = number(units.designKey)?.takeIf { trusted }
             return BatteryInfo(
                 status = status,
-                levelPercent = ratioPercent(now, full) ?: number("POWER_SUPPLY_CAPACITY")?.toDouble() ?: 0.0,
-                healthPercent = ratioPercent(full, number(units.designKey))?.roundToInt(),
+                levelPercent = readLevel(ratioPercent(now, full), number("POWER_SUPPLY_CAPACITY")),
+                healthPercent = ratioPercent(full, design)?.roundToInt(),
                 cycleCount = number("POWER_SUPPLY_CYCLE_COUNT")?.toInt()?.takeIf { it > 0 },
                 currentMa = rate?.let { units.toMilliamps(it, number("POWER_SUPPLY_VOLTAGE_NOW")) },
-                designCapacityMah = number(units.designKey)?.let { units.toMilliamps(it, number("POWER_SUPPLY_VOLTAGE_MIN_DESIGN")) },
-                minutesLeft = estimateMinutes(status, now, full, rate),
+                designCapacityMah = design?.let { units.toMilliamps(it, number("POWER_SUPPLY_VOLTAGE_MIN_DESIGN")) },
+                minutesLeft = estimateMinutes(status, now, full, rate)?.takeIf { trusted },
                 powerWatts = readWatts(number),
                 // POWER_SUPPLY_TEMP is in tenths of a degree; 0 is a battery without a sensor.
                 celsius = number("POWER_SUPPLY_TEMP")?.takeIf { it != 0L }?.let { it / 10.0 },
@@ -78,6 +82,24 @@ data class BatteryInfo(
             val microvolts = number("POWER_SUPPLY_VOLTAGE_NOW") ?: return null
             return Math.abs(microamps) / 1_000_000.0 * (microvolts / 1_000_000.0)
         }
+
+        /** A charge a little past full is normal right after charging; more than [OVERFULL_SLACK] is not. */
+        private fun isPastFull(now: Long?, full: Long?): Boolean {
+            if (now == null || full == null || full <= 0) return false
+            return now > full * OVERFULL_SLACK
+        }
+
+        /**
+         * The kernel's capacity, with the charge ratio's decimals when both agree (the charge test measures
+         * changes smaller than 1%); the ratio alone when there is no capacity. Always 0 to 100.
+         */
+        private fun readLevel(ratio: Double?, capacity: Long?): Double {
+            val kernel = capacity?.toDouble() ?: return (ratio ?: 0.0).coerceIn(0.0, 100.0)
+            val refined = ratio?.takeIf { Math.abs(it - kernel) < 1 } ?: kernel
+            return refined.coerceIn(0.0, 100.0)
+        }
+
+        private const val OVERFULL_SLACK = 1.05
 
         private fun ratioPercent(part: Long?, whole: Long?): Double? {
             if (part == null || whole == null || whole <= 0) return null
@@ -93,7 +115,7 @@ data class BatteryInfo(
         private fun estimateMinutes(status: BatteryStatus, now: Long?, full: Long?, rate: Long?): Int? {
             val remaining = REMAINING[status] ?: return null
             if (now == null || full == null || rate == null) return null
-            return (remaining(now, full) * 60 / rate).toInt()
+            return (remaining(now, full) * 60 / rate).toInt().takeIf { it >= 0 }
         }
     }
 }
